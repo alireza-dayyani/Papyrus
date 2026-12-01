@@ -3,7 +3,7 @@
 # exports VERSION and NFPM_ARCH.
 #
 #   nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/release/
-name: papyrus
+name: ${NFPM_NAME}
 arch: ${NFPM_ARCH}
 platform: linux
 version: ${VERSION}
@@ -67,26 +67,29 @@ overrides:
       - espeak-ng
 
 contents:
-  - src: ${STAGE}/usr/bin/papyrus
-    dst: /usr/bin/papyrus
+  - src: ${STAGE}/usr/bin/${NFPM_BIN}
+    dst: /usr/bin/${NFPM_BIN}
     file_info: { mode: 0755 }
-  - src: ${STAGE}/usr/bin/papyrus-cli
-    dst: /usr/bin/papyrus-cli
+  - src: ${STAGE}/usr/bin/${NFPM_CLI}
+    dst: /usr/bin/${NFPM_CLI}
     file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/lib/
+    dst: /usr/lib/
+    type: tree
   # Named one by one rather than as a tree of /usr/share: a tree would also own shared directories
   # such as /usr/share/mime, which openSUSE's filesystem package owns with other modes, and RPM
   # refuses to install a package that conflicts with it.
-  - src: ${STAGE}/usr/share/applications/ai.storyteller.papyrus.desktop
-    dst: /usr/share/applications/ai.storyteller.papyrus.desktop
-  - src: ${STAGE}/usr/share/mime/packages/ai.storyteller.papyrus.xml
-    dst: /usr/share/mime/packages/ai.storyteller.papyrus.xml
-  - src: ${STAGE}/usr/share/metainfo/ai.storyteller.papyrus.metainfo.xml
-    dst: /usr/share/metainfo/ai.storyteller.papyrus.metainfo.xml
+  - src: ${STAGE}/usr/share/applications/${NFPM_APP_ID}.desktop
+    dst: /usr/share/applications/${NFPM_APP_ID}.desktop
+  - src: ${STAGE}/usr/share/mime/packages/${NFPM_APP_ID}.xml
+    dst: /usr/share/mime/packages/${NFPM_APP_ID}.xml
+  - src: ${STAGE}/usr/share/metainfo/${NFPM_APP_ID}.metainfo.xml
+    dst: /usr/share/metainfo/${NFPM_APP_ID}.metainfo.xml
   - src: ${STAGE}/usr/share/icons/hicolor/
     dst: /usr/share/icons/hicolor/
     type: tree
-  - src: ${STAGE}/usr/share/doc/papyrus/
-    dst: /usr/share/doc/papyrus/
+  - src: ${STAGE}/usr/share/doc/${NFPM_NAME}/
+    dst: /usr/share/doc/${NFPM_NAME}/
     type: tree
 
 scripts:

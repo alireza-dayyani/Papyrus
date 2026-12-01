@@ -20,51 +20,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<DocumentReview> DocumentReviews => Set<DocumentReview>();
     public DbSet<DocumentAudit> DocumentAudits => Set<DocumentAudit>();
 
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
-        await Papyrus.Web.Services.LibrarySearch.EnsureAsync(this, cancellationToken);
-        ChangeTracker.DetectChanges();
-        var changed = ChangeTracker.Entries<StoredDocument>().Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => e.Entity).ToArray();
-        foreach (var entry in ChangeTracker.Entries<StoredDocument>().Where(e => e.State is EntityState.Added or EntityState.Modified).ToArray())
-        {
-            var document = entry.Entity;
-            if (entry.State == EntityState.Modified)
-            {
-                var previous = entry.OriginalValues;
-                var oldVersion = previous.GetValue<long>(nameof(StoredDocument.Version));
-                var oldTitle = previous.GetValue<string>(nameof(StoredDocument.Title)) ?? "";
-                var oldContent = previous.GetValue<byte[]>(nameof(StoredDocument.Content)) ?? [];
-                if (oldVersion != document.Version && !await HasRevisionAsync(document.Id, oldVersion, cancellationToken)
-                    && (!SameBytes(oldContent, document.Content) || oldTitle != document.Title))
-                    DocumentRevisions.Add(new DocumentRevision { DocumentId = document.Id, Version = oldVersion, Title = oldTitle, Content = oldContent.ToArray(), CreatedAt = previous.GetValue<long>(nameof(StoredDocument.UpdatedAt)) });
-            }
-            if (!await HasRevisionAsync(document.Id, document.Version, cancellationToken) && !await RedundantRevisionAsync(document, cancellationToken))
-                DocumentRevisions.Add(new DocumentRevision { DocumentId = document.Id, Version = document.Version, Title = document.Title, Content = document.Content.ToArray(), CreatedAt = document.UpdatedAt });
-        }
-        var saved = await base.SaveChangesAsync(cancellationToken);
-        foreach (var document in changed)
-        {
-            await Papyrus.Web.Services.LibrarySearch.IndexAsync(this, document, cancellationToken);
-            var policy = await RetentionPolicies.AsNoTracking().SingleOrDefaultAsync(p => p.OwnerId == document.OwnerId && p.Enabled, cancellationToken);
-            if (policy is not null) await Papyrus.Web.Services.RevisionRetention.Eligible(this, document.OwnerId, policy, document.Id).ExecuteDeleteAsync(cancellationToken);
-        }
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        return saved;
-    }
-
-    private Task<bool> HasRevisionAsync(Guid documentId, long version, CancellationToken ct)
-        => DocumentRevisions.Local.Any(r => r.DocumentId == documentId && r.Version == version)
-            ? Task.FromResult(true)
-            : DocumentRevisions.AnyAsync(r => r.DocumentId == documentId && r.Version == version, ct);
-
-    private async Task<bool> RedundantRevisionAsync(StoredDocument document, CancellationToken ct)
-    {
-        var latest = await DocumentRevisions.AsNoTracking().Where(r => r.DocumentId == document.Id).OrderByDescending(r => r.Version).FirstOrDefaultAsync(ct);
-        return latest is not null && latest.Title == document.Title && SameBytes(latest.Content, document.Content);
-    }
-
-    private static bool SameBytes(byte[] left, byte[] right) => left.AsSpan().SequenceEqual(right);
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        => StoredDocumentSavePipeline.SaveChangesAsync(this, base.SaveChangesAsync, cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

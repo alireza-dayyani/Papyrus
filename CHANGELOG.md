@@ -8,6 +8,19 @@ Upstream WordCraft (`Application/`) carries its own history; this file covers **
 
 ### Added
 
+- Root [`CONTRIBUTORS.md`](CONTRIBUTORS.md) (solo maintainer; no AI agent credit).
+- Frontend workspace composables: `useWorkspaceSession`, `useWorkspaceEditor`, `useWorkspaceChrome`, `useWorkspaceTransfers`, `useWorkspaceRouting`.
+- `Back/Data/StoredDocumentSavePipeline.cs` for revision, search index, and retention on save.
+
+### Changed
+
+- `AppDbContext` delegates save side effects to `StoredDocumentSavePipeline`.
+- `DocumentAccess.Visible` uses grant-id subqueries instead of per-row correlated `Any`.
+- `Front/src/views/` shells replace monolithic `App.vue` wiring.
+- Product docs aligned with actual stack (Vue composables + `fetch`, modular .NET API).
+
+### Added (earlier unreleased)
+
 - Contributor docs: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `ARCHITECTURE.md`, `docs/DEVELOPMENT.md`.
 - GitHub CodeQL workflow for C# and JavaScript/TypeScript (`.github/workflows/codeql.yml`).
 

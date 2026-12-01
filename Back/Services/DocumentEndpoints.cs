@@ -13,13 +13,17 @@ public static class DocumentEndpoints
     {
         var documents = app.MapGroup("/api/documents").RequireAuthorization().WithTags("Documents");
         documents.MapBookmarks();
-        documents.MapGet("/formats", async (AppDbContext db, CancellationToken ct) => Results.Ok(new
+        documents.MapGet("/formats", async (AppDbContext db, HttpContext http, CancellationToken ct) =>
         {
-            upload = DocumentConverter.ImportFormats,
-            download = DocumentConverter.ExportFormats,
-            maxUploadBytes = (long)(await FileLimits.ReadAsync(db, ct)).MaxUploadMiB * FileLimits.MiB,
-            maxDocumentBytes = FileLimits.MaxModelBytes
-        })).WithSummary("Supported file formats and upload limit");
+            var policy = await http.RequestServices.GetRequiredService<UploadPolicyCache>().GetAsync(db, ct);
+            return Results.Ok(new
+            {
+                upload = DocumentConverter.ImportFormats,
+                download = DocumentConverter.ExportFormats,
+                maxUploadBytes = (long)policy.MaxUploadMiB * FileLimits.MiB,
+                maxDocumentBytes = FileLimits.MaxModelBytes
+            });
+        }).WithSummary("Supported file formats and upload limit");
 
         documents.MapGet("/", async (ClaimsPrincipal user, AppDbContext db, CancellationToken ct) =>
             Results.Ok(await DocumentAccess.Visible(db, user).AsNoTracking()

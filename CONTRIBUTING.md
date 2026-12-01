@@ -12,7 +12,7 @@ Thank you for helping improve **Papyrus** — the Vue shell, .NET API, and hoste
 | Area | Location | Notes |
 | --- | --- | --- |
 | API and authorization | `Back/` | Keep business logic out of controllers; DTOs ≠ entities |
-| Vue workspace UI | `Front/` | Composition API, PrimeVue, Pinia; HTTP only via `Front/src/services/` |
+| Vue workspace UI | `Front/` | Composition API, composables + `provide`; HTTP only via `Front/src/services/` |
 | Tests and CI | `Tests/`, `.github/workflows/` | Prefer real commands over fabricated counts |
 | Product docs | `docs/` | Honest limits; no promotional inherited copy |
 | Engine integration | `Back/`, `Front/public/` host paths | **Do not** mass-rename upstream `inkstone-*` crates without an approved plan |
@@ -61,9 +61,11 @@ CI runs `.github/workflows/checks.yml` and CodeQL on `main` (see `.github/workfl
 
 ## Code style (summary)
 
-- **C#:** Async endpoints, AutoMapper for DTOs, EF Core confined to infrastructure.
-- **Vue:** PrimeVue components; forms with yup; tables via PrimeVue DataTable (server-side where applicable).
+- **C#:** Async minimal-API endpoints; feature modules under `Back/Services/`; EF Core in `Back/Data/`; document save side effects in `StoredDocumentSavePipeline`.
+- **Vue:** Custom workspace UI (`design-system.css`); shared state via composables (`useWorkspaceApp` and focused modules); `fetch` with CSRF in `services/httpCore.js`.
 - **Rust (product fork):** Match surrounding `Application/` conventions; run `cargo check --workspace --locked` before pushing engine-related work.
+
+Project credit is listed in [CONTRIBUTORS.md](CONTRIBUTORS.md). Do not add AI tools or agents as contributors.
 
 ## Community
 

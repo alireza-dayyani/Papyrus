@@ -1,5 +1,7 @@
 # Contributors in the About window
 
+In this repository, human credit is governed by the root [`CONTRIBUTORS.md`](../../CONTRIBUTORS.md) (`@alireza-dayyani`). AI coding assistants are not listed as contributors.
+
 **About ▸ Contributors** credits everyone who contributed to Papyrus. This follows the shared craftrules standard
 `standards/contributors.md`;
 this page is the local copy of the decision.

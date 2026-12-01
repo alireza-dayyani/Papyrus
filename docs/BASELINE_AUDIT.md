@@ -16,7 +16,7 @@ Papyrus is a **three-project** document platform:
 
 | Layer | Path | Role |
 | --- | --- | --- |
-| **Frontend shell** | `Front/` | Vue 3 SPA: accounts, library, templates, Studio letters, admin, editor host (iframe). PrimeVue-style patterns; Axios via `httpCore.js`. |
+| **Frontend shell** | `Front/` | Vue 3 SPA: accounts, library, templates, Studio letters, admin, editor host (iframe). Composables + custom CSS; `fetch` via `services/httpCore.js`. |
 | **API & persistence** | `Back/` | ASP.NET Core Web API (.NET 10): Identity + SQLite, document CRUD, conversion, automation jobs, sharing/review, letters/studio, admin. Usable without the frontend. |
 | **Document engine** | `Application/` | Rust workspace: native model, layouts, formats, PDF, WASM web editor (`Papyrus-web`), desktop app, CLI converter. |
 

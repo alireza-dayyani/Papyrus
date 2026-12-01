@@ -7,7 +7,7 @@ High-level map of **Papyrus** in this repository. User-facing behavior is in [RE
 ```text
 ┌─────────────────┐     HTTPS (cookie + CSRF)      ┌──────────────────┐
 │  Front (Vue 3)  │ ◄────────────────────────────► │  Back (.NET 10)  │
-│  PrimeVue/Pinia │                                │  SQLite + jobs   │
+│  composables    │                                │  SQLite + jobs   │
 └────────┬────────┘                                └────────┬─────────┘
          │ postMessage + papyrus: iframe                               │
          ▼                                                   │ spawn   │

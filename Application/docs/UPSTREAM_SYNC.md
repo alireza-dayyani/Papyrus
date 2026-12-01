@@ -33,9 +33,34 @@ Upstream CI, agent instructions, roadmaps and release process files are excluded
 changes, review `git diff`, resolve conflicts, keep the fork adaptations below, and run the Rust
 workspace CI with `CRAFT_I18N_DIR` set to a craft-i18n checkout of `craft-i18n.rev`.
 
-## Integration on 2026-11-23
+## Integration on 2026-12-01
 
 The current baseline is
+[`199162f96a915198f3415ee41d95373fb34507a7`](https://github.com/storytold/wordcraft/commit/199162f96a915198f3415ee41d95373fb34507a7)
+on upstream `main` (merged with `upstream-sync.py update` from the 2026-11-30 baseline). Eleven commits through
+delete-all-comments, table borders, tracked-change local/UTC dates (#6851), and Linux Wayland decorations.
+
+Four conflicts resolved; upstream `linux_decorations` test lives under `apps/inkstone/tests/it/`.
+`cargo check --workspace` passed.
+
+## Integration on 2026-11-30
+
+The previous baseline is
+[`4daed0b5adae742802b78e014bf547d26030fd5c`](https://github.com/storytold/wordcraft/commit/4daed0b5adae742802b78e014bf547d26030fd5c)
+on upstream `main` (merged with `upstream-sync.py update` from the 2026-11-23 baseline). craft-libs pins move to
+`7097741`; many ui-egui, engine, layout, and docx fixes land with the craft framework port follow-ups (#7101 stack and
+~214 commits).
+
+Fork adaptations kept: operator-managed **updates** UI stub (`updates_ui.rs`), hosted Vue save via `inkstone-web`
+(`host.rs` deduplicated, `inkstone:` host contract), `inkstone-*` workspace crate names (sync maps identifiers to
+`papyrus` in upstream text only), and README/attribution without inherited release/updater marketing.
+
+Forty-nine three-way conflicts were resolved (mostly upstream UI/engine paths; fork credits and updates restored).
+`cargo check --workspace` refreshed `Cargo.lock` after the craft-libs pin move.
+
+## Integration on 2026-11-23
+
+The previous baseline is
 [`c369c3a20befef8742f8913128cacd79002435d6`](https://github.com/storytold/wordcraft/commit/c369c3a20befef8742f8913128cacd79002435d6)
 on upstream `main` (merged with `upstream-sync.py update` from the 2026-11-16 baseline). This is a large
 step: craft-libs pins move to `750a9bd`, the UI ports onto the shared **craft** framework (#7101), and dozens

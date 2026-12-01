@@ -1,6 +1,6 @@
 # Architecture and code quality (Phase 2)
 
-**Date:** 2026-11-23  
+**Date:** 2026-12-01 (revised)  
 **Scope:** Papyrus product layers (`Back/`, `Front/`, hosted editor integration) and boundaries with the WordCraft engine (`Application/`).  
 **Method:** Static review against Phase 2 mission criteria; cross-check with `docs/BASELINE_AUDIT.md` and live code paths. No large refactors in this milestone.
 
@@ -33,7 +33,7 @@
 | ID | Severity | Finding | Recommendation |
 | --- | --- | --- | --- |
 | AQ-B1 | Low | Endpoints concentrated in `Program.cs` wiring plus large service files | Defer split until a feature team needs it; document module map here |
-| AQ-B2 | Medium | `Program.cs` carries cross-cutting middleware stack | Acceptable for modular monolith; extract only if testing requires |
+| AQ-B2 | Low | `Program.cs` carries cross-cutting middleware stack | Acceptable for modular monolith; persistence side effects in `StoredDocumentSavePipeline` |
 | AQ-B3 | Low | Job worker polls every 1s | OK for single-node; document multi-worker in `PRODUCTION_ROADMAP.md` |
 | AQ-B4 | Done | Flaky job/revision race test | Fixed in Phase 1 (`queued` before bump) |
 
@@ -49,8 +49,8 @@
 
 ### 3.1 What is in good shape
 
-- **Composition API** with Pinia/composables for studio and library.
-- **API boundary:** Components use `api.js` + `httpCore.js` (CSRF, account header).
+- **Composition API** with focused workspace composables and studio modules.
+- **API boundary:** Components use `services/api.js` + `services/httpCore.js` (CSRF, account header).
 - **Editor isolation:** `editor-host-bridge.js` same-origin `postMessage`; sandbox via `editorEmbed.js`.
 - **i18n:** `locales.js` / `workspaceLocales.js` / `studioLocales.js` separated.
 
@@ -58,15 +58,15 @@
 
 | ID | Severity | Finding | Recommendation |
 | --- | --- | --- | --- |
-| AQ-F1 | Medium | `App.vue` is large (routing, library, editor, auth) | Phase 2b: extract route-level views without behavior change |
+| AQ-F1 | Done | Workspace shell split across views + focused composables | `useWorkspaceApp` orchestrates session/editor/chrome modules |
 | AQ-F2 | Low | Studio composables overlap patterns | Documented in `docs/DEVELOPMENT.md` (Phase 7) |
 | AQ-F3 | Medium | Accessibility not systematically tested | Phase 6 / P3-5: focus order, aria on modals |
 | AQ-F4 | Low | Full WASM `editor:build` not in default CI | Keep `editor-host:build` in CI; document local editor build in README |
 
 ### 3.3 Next frontend tasks
 
-1. Split `App.vue` into `WorkspaceView` / `AuthView` shells (no API changes).
-2. Add one Playwright smoke for login + library (Phase 4).
+1. Add one Playwright smoke for login + library (Phase 4).
+2. Continue peeling studio composables only when behavior duplication appears.
 
 ---
 
@@ -100,7 +100,7 @@
 | Architecture quality assessment (this document) | **Done** |
 | CI: `cargo check --workspace` on Ubuntu | **Done** |
 | Roadmap updates (P0-1, P1-3) | **Done** |
-| `App.vue` decomposition | **Backlog** (next increment) |
+| `App.vue` decomposition | **Done** (views + workspace composables) |
 | Root `ARCHITECTURE.md` (developer-oriented) | **Done** (Phase 7) |
 
 ---

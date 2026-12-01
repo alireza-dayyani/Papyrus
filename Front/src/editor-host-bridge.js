@@ -1,4 +1,4 @@
-import { createHttpClient } from "./httpCore.js";
+import { createHttpClient } from "./services/httpCore.js";
 
 const bindings = new Map();
 const conflicts = new Set();

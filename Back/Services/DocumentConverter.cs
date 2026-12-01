@@ -123,13 +123,21 @@ public sealed class DocumentConverter(IConfiguration configuration, ILogger<Docu
         try
         {
             using var archive = new ZipArchive(new MemoryStream(content), ZipArchiveMode.Read);
+            long expandedBytes = 0;
             foreach (var entry in archive.Entries)
             {
                 var name = entry.FullName.Replace('\\', '/');
                 if (name.Contains("../", StringComparison.Ordinal) || name.Contains("/..", StringComparison.Ordinal) || name.StartsWith("/", StringComparison.Ordinal))
                     throw new ConversionException("The document archive is invalid.", 422);
+                if (entry.Length < 0)
+                    throw new ConversionException("The document archive is invalid.", 422);
+                if (entry.Length > FileLimits.MaxArchiveEntryBytes)
+                    throw new ConversionException("The expanded archive exceeds the processing limits (256 MiB total, 128 MiB per entry, 2048 entries).", 413, "archive_too_large", FileLimits.MaxArchiveBytes);
+                expandedBytes += entry.Length;
+                if (expandedBytes > FileLimits.MaxArchiveBytes)
+                    throw new ConversionException("The expanded archive exceeds the processing limits (256 MiB total, 128 MiB per entry, 2048 entries).", 413, "archive_too_large", FileLimits.MaxArchiveBytes);
             }
-            if (archive.Entries.Count > 2048 || archive.Entries.Any(e => e.Length > FileLimits.MaxArchiveEntryBytes) || archive.Entries.Sum(e => e.Length) > FileLimits.MaxArchiveBytes)
+            if (archive.Entries.Count > 2048)
                 throw new ConversionException("The expanded archive exceeds the processing limits (256 MiB total, 128 MiB per entry, 2048 entries).", 413, "archive_too_large", FileLimits.MaxArchiveBytes);
         }
         catch (InvalidDataException) { throw new ConversionException("The document archive is invalid."); }

@@ -11,8 +11,12 @@ public static class DocumentAccess
     public static IQueryable<StoredDocument> Visible(AppDbContext db, ClaimsPrincipal user, bool edit = false)
     {
         var owner = Ownership.Owner(user);
-        var shares = !user.HasClaim(c => c.Type == AutomationTokens.Claim);
-        return db.Documents.Where(d => d.OwnerId == owner || (shares && db.DocumentGrants.Any(g => g.DocumentId == d.Id && g.UserId == owner && (!edit || g.Permission == "edit"))));
+        if (user.HasClaim(c => c.Type == AutomationTokens.Claim))
+            return db.Documents.Where(d => d.OwnerId == owner);
+        var granted = db.DocumentGrants
+            .Where(g => g.UserId == owner && (!edit || g.Permission == "edit"))
+            .Select(g => g.DocumentId);
+        return db.Documents.Where(d => d.OwnerId == owner || granted.Contains(d.Id));
     }
     public static async Task<StoredDocument?> FindAsync(AppDbContext db, ClaimsPrincipal user, Guid id, CancellationToken ct, bool edit = false)
     {

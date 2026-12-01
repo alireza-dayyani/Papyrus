@@ -13,21 +13,20 @@ Conventions for contributors. Workflow and PR expectations: [CONTRIBUTING.md](..
 
 ## Backend
 
-- **Clean architecture:** domain rules in services; controllers stay thin; all endpoints `async`.
-- **EF Core** only in infrastructure; entities are not returned directly from APIs.
-- **DTO mapping** via AutoMapper.
+- **Modular monolith:** minimal APIs in `Back/Services/*Endpoints.cs`; cross-cutting behavior in `HttpPipeline.cs`; `Program.cs` wires DI and routes only.
+- **Data:** `AppDbContext` + entities in `Back/Data/`; API records/DTOs live beside endpoints; revision indexing and retention run in `StoredDocumentSavePipeline`.
+- **Async:** every endpoint handler uses `async`/`await`.
 - **Document privacy:** verify owner (or grant) and version on every read/write/export path you touch.
 
 Converter output is copied to **`papyrus-cli`** next to the API build (`Papyrus.Api.csproj` builds `inkstone-cli` then renames for product branding).
 
 ## Frontend
 
-- **Vue 3 Composition API** only.
-- **PrimeVue** for UI; custom components when PrimeVue has no fit.
-- **Pinia** for shared state.
-- **HTTP:** Axios wrappers in `Front/src/services/` (and related modules) — no ad hoc `fetch` in view components for API calls.
-- **Forms:** PrimeVue + yup.
-- **Tables:** PrimeVue DataTable; server-side pagination for library lists.
+- **Vue 3 Composition API** only; route-level views under `Front/src/views/`.
+- **Workspace state:** `useWorkspaceApp` composes `useWorkspaceSession`, `useWorkspaceEditor`, `useWorkspaceChrome`, `useWorkspaceTransfers`, and `useWorkspaceRouting`; child components use `useWorkspace()` (`provide` / `inject`).
+- **Studio state:** composables under `Front/src/composables/useStudio*.js`.
+- **HTTP:** `Front/src/services/api.js` and `httpCore.js` (CSRF, account header) — no ad hoc `fetch` in `.vue` files.
+- **Library lists:** server-side pagination via `/api/library` from `useLibrary`.
 
 Editor bridge code (`editor-host`, `papyrus:` protocol) must preserve origin checks documented in `docs/SECURITY_MODEL.md`.
 
@@ -40,7 +39,7 @@ Editor bridge code (`editor-host`, `papyrus:` protocol) must preserve origin che
 
 ## Studio composables
 
-`Front/src/composables/` separates workspace navigation from letter/template studio state. Prefer extending existing composables over duplicating fetch/save logic in `App.vue` (see `docs/ARCHITECTURE_QUALITY.md` AQ-F2).
+`Front/src/composables/` separates workspace navigation from letter/template studio state. Prefer extending existing composables over duplicating fetch/save logic in views (see `docs/ARCHITECTURE_QUALITY.md` AQ-F2).
 
 ## Tests
 

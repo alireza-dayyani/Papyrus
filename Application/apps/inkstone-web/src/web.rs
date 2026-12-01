@@ -10,7 +10,7 @@ use craft::host::{Files, Host, Wake};
 use craft::platform::appearance::SystemReader;
 use craft::platform::browser_files::BrowserFiles;
 use craft::platform::clipboard::{Clipboard, ClipboardError, EventClipboard, Flavor, LateOffers, TEXT};
-use craft::platform::open::{DropTarget, DroppedFile, FileIntake, IntakeSender};
+use craft::platform::open::{DroppedFile, FileIntake, IntakeSender};
 use craft::print::spool::Spool;
 use craft::settings::SharedSettings;
 use craft::ui::InstallSpec;
@@ -275,7 +275,7 @@ impl eframe::App for WebShell {
                 match f.bytes_async().await {
                     Ok(bytes) => {
                         let file = DroppedFile { path: None, name, bytes: Some(Arc::from(bytes)) };
-                        sender.dropped(vec![file], DropTarget::Elsewhere);
+                        sender.dropped(vec![file]);
                     }
                     Err(e) => log::error!("couldn't read dropped file {name}: {e}"),
                 }

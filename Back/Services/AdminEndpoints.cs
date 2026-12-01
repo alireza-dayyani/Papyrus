@@ -13,7 +13,7 @@ public static class AdminEndpoints
         var admin = app.MapGroup("/api/admin").RequireAuthorization(AccessRoles.Policy).WithTags("Administration");
         admin.MapGet("/settings", async (AppDbContext db, CancellationToken ct) => Results.Ok(FileLimits.Describe(await FileLimits.ReadAsync(db, ct))))
             .WithSummary("Read the global upload policy");
-        admin.MapPut("/settings", async (UploadPolicyChange input, AppDbContext db, ILogger<AppDbContext> logger, System.Security.Claims.ClaimsPrincipal actor, CancellationToken ct) =>
+        admin.MapPut("/settings", async (UploadPolicyChange input, AppDbContext db, HttpContext http, ILogger<AppDbContext> logger, System.Security.Claims.ClaimsPrincipal actor, CancellationToken ct) =>
         {
             if (input.MaxUploadMiB < 1 || input.MaxUploadMiB > FileLimits.MaxUploadMiB)
                 return Results.Problem($"Choose an upload limit from 1 to {FileLimits.MaxUploadMiB} MiB.", statusCode: 400);
@@ -23,6 +23,7 @@ public static class AdminEndpoints
             policy.Version++;
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return Stale(); }
+            http.RequestServices.GetRequiredService<UploadPolicyCache>().Invalidate();
             logger.LogInformation("Administrator {ActorId} set the upload limit to {Limit} MiB", Ownership.Owner(actor), policy.MaxUploadMiB);
             return Results.Ok(FileLimits.Describe(policy));
         }).WithSummary("Change the global upload limit (1–128 MiB)").ProducesProblem(409).ProducesProblem(400);
