@@ -93,7 +93,7 @@ public static class DocumentEndpoints
             return Results.Ok(new DocumentSnapshot(DocumentEndpointHelpers.Metadata(document), content));
         }).Produces<DocumentSnapshot>().Produces(404);
 
-        documents.MapPut("/{id:guid}/content", async (Guid id, SaveDocument input, ClaimsPrincipal user, AppDbContext db, DocumentConverter converter, CancellationToken ct) =>
+        documents.MapPut("/{id:guid}/content", async (Guid id, SaveDocument input, ClaimsPrincipal user, AppDbContext db, IDocumentProcessor processor, CancellationToken ct) =>
         {
             var document = await DocumentAccess.FindAsync(db, user, id, ct, true);
             if (document is null) return Results.NotFound();
@@ -102,7 +102,9 @@ public static class DocumentEndpoints
                 return Results.Problem("The document format is invalid.", statusCode: 400);
             var bytes = Encoding.UTF8.GetBytes(input.Document.GetRawText());
             if (bytes.Length > FileLimits.MaxModelBytes) return Results.Problem("The editable document exceeds the 256 MiB processing limit.", statusCode: 413, extensions: new Dictionary<string, object?> { ["code"] = "model_too_large", ["maxBytes"] = FileLimits.MaxModelBytes });
-            await converter.PreflightAsync(bytes, ct);
+            if (DocumentEndpointHelpers.SameContent(document, bytes))
+                return Results.Ok(DocumentEndpointHelpers.Metadata(document));
+            await processor.PreflightAsync(bytes, ct);
             document.Content = bytes;
             document.Version++;
             DocumentAccess.Audit(db, document, Ownership.Owner(user), "edit");

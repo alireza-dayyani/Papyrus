@@ -31,22 +31,17 @@ npm ci
 npm run editor:build
 ```
 
-From the repository root, start the backend:
-
-```powershell
-dotnet run --project Back/Papyrus.Api.csproj
-```
-
-The first backend build also builds and copies the Rust CLI converter. Subsequent builds reuse Cargo's cache. The backend runs independently of Vue; its published output includes the converter executable for the machine it was built on. Rust is required when building, but a deployed backend does not require the Rust toolchain. Cross-platform deployment requires building the converter for that platform.
-
-In another terminal:
+From the repository root (Development — API **and** Vite UI together):
 
 ```powershell
 cd Front
-npm run dev
+npm ci
+dotnet run --project ../Back/Papyrus.Api.csproj
 ```
 
-Open http://127.0.0.1:5173. The Vue development server proxies API calls to port 5080. Create an account to start writing. Vue and the API remain separate projects.
+The first build compiles the Rust CLI converter and the `editor-host` bridge. The API listens on **http://127.0.0.1:5080** and starts the Vue dev server on **http://127.0.0.1:5173/** (browser opens the UI). Vite proxies `/api` to the API.
+
+Optional: run UI only in a second terminal with `npm run dev` in `Front` (still requires the API on 5080). Clear Vite output/cache with `npm run clean --prefix Front`. Verify a local WASM editor bundle with `npm run editor:verify --prefix Front` after `npm run editor:build --prefix Front`.
 
 ## Interface
 

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +33,8 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
     o.Lockout.MaxFailedAccessAttempts = 5;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 }).AddEntityFrameworkStores<AppDbContext>().AddDefaultTokenProviders();
+builder.Services.AddSingleton<AccountEmailOutbox>();
+builder.Services.AddTransient<IEmailSender, AccountEmailSender>();
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "Papyrus.Session";
@@ -79,6 +82,8 @@ builder.Services.AddSingleton<IDocumentProcessor>(sp => sp.GetRequiredService<Do
 builder.Services.AddScoped<LetterComposer>();
 builder.Services.AddSingleton<DocumentJobRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DocumentJobRunner>());
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<ViteDevServerHostedService>();
 builder.Services.AddSingleton<UploadPolicyCache>();
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
 {
@@ -139,34 +144,7 @@ app.MapGet("/api/ready", async (AppDbContext db, CancellationToken ct) =>
     catch (Exception) when (!ct.IsCancellationRequested) { return Results.StatusCode(503); }
 }).WithTags("Session");
 app.MapGet("/api/csrf", (HttpContext c, IAntiforgery a) => TypedResults.Ok(new CsrfResponse(a.GetAndStoreTokens(c).RequestToken!))).WithTags("Session").WithSummary("Get a CSRF token for the current session");
-var accounts = app.MapGroup("/api/account").WithTags("Accounts");
-accounts.MapGet("/me", async (ClaimsPrincipal principal, UserManager<IdentityUser> users) =>
-{
-    var user = await users.GetUserAsync(principal);
-    return user is null ? Results.Unauthorized() : Results.Ok(await AccessRoles.AccountAsync(user, users));
-}).RequireAuthorization().Produces<AccountResponse>();
-accounts.MapPost("/register", async (Credentials input, UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn) =>
-{
-    if (!builder.Configuration.GetValue("Accounts:AllowRegistration", true)) return Results.Problem("Registration is disabled by the operator.", statusCode: 403);
-    if (input.Email is null || input.Email.Length > 254 || !new EmailAddressAttribute().IsValid(input.Email) || input.Password is null || input.Password.Length > 128)
-        return Results.Problem("Enter a valid email and a password of 10–128 characters.", statusCode: 400);
-    var user = new IdentityUser { UserName = input.Email.Trim(), Email = input.Email.Trim() };
-    var result = await users.CreateAsync(user, input.Password);
-    if (!result.Succeeded) return Results.ValidationProblem(result.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()));
-    await signIn.SignInAsync(user, isPersistent: true);
-    return Results.Ok(await AccessRoles.AccountAsync(user, users));
-}).RequireRateLimiting("accounts").Produces<AccountResponse>().ProducesValidationProblem();
-accounts.MapPost("/login", async (Credentials input, SignInManager<IdentityUser> signIn, UserManager<IdentityUser> users) =>
-{
-    if (input.Email is null || input.Password is null || input.Email.Length > 254 || input.Password.Length > 128)
-        return Results.Problem("Email or password is incorrect.", statusCode: 401);
-    var result = await signIn.PasswordSignInAsync(input.Email.Trim(), input.Password, isPersistent: true, lockoutOnFailure: true);
-    if (!result.Succeeded) return Results.Problem(result.IsLockedOut ? "Too many attempts. Try again in 15 minutes." : "Email or password is incorrect.", statusCode: 401);
-    var user = await users.FindByEmailAsync(input.Email.Trim());
-    return Results.Ok(await AccessRoles.AccountAsync(user!, users));
-}).RequireRateLimiting("accounts").Produces<AccountResponse>().ProducesProblem(401);
-accounts.MapPost("/logout", async (SignInManager<IdentityUser> signIn) => { await signIn.SignOutAsync(); return Results.NoContent(); }).RequireAuthorization().RequireRateLimiting("accounts");
-
+app.MapAccountRoutes(builder.Configuration);
 app.MapDocumentRoutes();
 app.MapLibraryRecovery();
 app.MapLibrarySearch();
@@ -185,6 +163,4 @@ app.Run();
 
 public sealed record HealthResponse(string Status);
 public sealed record CsrfResponse(string Token);
-public sealed record AccountResponse(string Email, bool IsAdmin = false, bool IsSuperAdmin = false);
-public sealed record Credentials(string? Email, string? Password);
 public partial class Program;

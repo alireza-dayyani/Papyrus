@@ -60,6 +60,7 @@
     return { ensureCsrf, resetCsrf, requestJson, requestData: requestData2, buildError };
   }
   const bindings = /* @__PURE__ */ new Map();
+  const lastPayload = /* @__PURE__ */ new Map();
   const conflicts = /* @__PURE__ */ new Set();
   let initial, requested = false, saving = false, lastState = "", currentGeneration, preferenceScope = "", letterMode = false;
   const { requestData } = createHttpClient({
@@ -69,10 +70,14 @@
     genericMessage: "Cannot save your work. Check your connection and try again."
   });
   function notify(type, data = {}) {
-    window.parent.postMessage(
-      { type: "papyrus:" + type, ...data },
-      location.origin
-    );
+    const payload = { type: "papyrus:" + type, ...data };
+    try {
+      if (window.opener && !window.opener.closed)
+        window.opener.postMessage(payload, location.origin);
+    } catch {
+    }
+    if (window.parent !== window)
+      window.parent.postMessage(payload, location.origin);
   }
   window.papyrusHost = {
     async load() {
@@ -132,6 +137,10 @@
             { code: "account_changed" }
           );
         let document = bindings.get(generation);
+        if (document && lastPayload.get(generation) === json) {
+          if (generation === currentGeneration) notify("saved", { document });
+          return;
+        }
         if (!document) {
           if (letterMode)
             throw new Error(
@@ -156,6 +165,7 @@
           }
         );
         bindings.set(generation, saved);
+        lastPayload.set(generation, json);
         if (generation === currentGeneration) notify("saved", { document: saved });
       } catch (error) {
         if (error.status === 409) conflicts.add(generation);

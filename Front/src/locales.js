@@ -92,6 +92,8 @@ export const messages = {
     saveName: "Save name",
     deleteDocument: "Delete document",
     openingDocument: "Opening document…",
+    editorPopupBlocked:
+      "Allow pop-ups for this site to open the editor in its own tab.",
     saving: "Saving…",
     saved: "All changes saved",
     unsaved: "Unsaved changes",
@@ -118,6 +120,24 @@ export const messages = {
     session: "Please sign in to continue.",
     conflict:
       "This document changed in another tab. Keep a local copy before reopening it.",
+    conflictReload:
+      "Another tab saved a newer version. Reload the latest saved copy from the server?",
+    reloadLatest: "Reload latest",
+    skipToContent: "Skip to main content",
+    forgotPassword: "Forgot password?",
+    forgotTitle: "Reset your password",
+    forgotIntro: "Enter your email address and we will send reset instructions.",
+    forgotSent:
+      "If that email is registered, password reset instructions were sent.",
+    resetTitle: "Choose a new password",
+    resetIntro: "Enter a new password for your account.",
+    resetDone: "Your password was updated. Sign in with the new password.",
+    confirmSent:
+      "Check your email to confirm your address, then sign in.",
+    confirmDone: "Your email address is confirmed. You can sign in now.",
+    emailNotConfirmed: "Confirm your email before signing in.",
+    sendReset: "Send reset link",
+    saveNewPassword: "Save new password",
     invalid: "Check your input and try again.",
     registrationError:
       "Use a unique email and a 10–128 character password with uppercase, lowercase, and a number.",
@@ -254,6 +274,8 @@ export const messages = {
     saveName: "ذخیرهٔ نام",
     deleteDocument: "حذف سند",
     openingDocument: "در حال باز کردن سند…",
+    editorPopupBlocked:
+      "برای باز کردن ویرایشگر در زبانه جدا، باز شدن پنجره‌های بازشو را برای این سایت فعال کنید.",
     saving: "در حال ذخیره…",
     saved: "همهٔ تغییرات ذخیره شد",
     unsaved: "تغییرات ذخیره‌نشده",
@@ -281,6 +303,24 @@ export const messages = {
     session: "برای ادامه دوباره وارد حساب شوید.",
     conflict:
       "این سند در زبانهٔ دیگری تغییر کرده است. پیش از باز کردن دوباره، یک نسخهٔ محلی نگه دارید.",
+    conflictReload:
+      "نسخهٔ جدیدتری در زبانهٔ دیگری ذخیره شده است. آخرین نسخهٔ سرور را بارگذاری می‌کنید؟",
+    reloadLatest: "بارگذاری آخرین نسخه",
+    skipToContent: "رفتن به محتوای اصلی",
+    forgotPassword: "رمز عبور را فراموش کرده‌اید؟",
+    forgotTitle: "بازیابی رمز عبور",
+    forgotIntro: "ایمیل خود را وارد کنید تا راهنمای بازیابی ارسال شود.",
+    forgotSent:
+      "اگر این ایمیل ثبت شده باشد، راهنمای بازیابی ارسال می‌شود.",
+    resetTitle: "رمز عبور جدید",
+    resetIntro: "رمز عبور جدید حساب خود را وارد کنید.",
+    resetDone: "رمز عبور به‌روزرسانی شد. با رمز جدید وارد شوید.",
+    confirmSent:
+      "ایمیل تأیید را بررسی کنید، سپس وارد شوید.",
+    confirmDone: "ایمیل شما تأیید شد. اکنون می‌توانید وارد شوید.",
+    emailNotConfirmed: "پیش از ورود، ایمیل خود را تأیید کنید.",
+    sendReset: "ارسال پیوند بازیابی",
+    saveNewPassword: "ذخیرهٔ رمز جدید",
     invalid: "اطلاعات واردشده را بررسی کنید و دوباره تلاش کنید.",
     registrationError:
       "ایمیل تکراری نباشد. گذرواژه باید ۱۰ تا ۱۲۸ نویسه و شامل حروف بزرگ و کوچک انگلیسی و عدد باشد.",

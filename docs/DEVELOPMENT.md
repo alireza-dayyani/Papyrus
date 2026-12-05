@@ -30,6 +30,18 @@ Converter output is copied to **`papyrus-cli`** next to the API build (`Papyrus.
 
 Editor bridge code (`editor-host`, `papyrus:` protocol) must preserve origin checks documented in `docs/SECURITY_MODEL.md`.
 
+### Running the stack
+
+- **`dotnet run --project Back/Papyrus.Api.csproj`** (Development): builds `editor-host`, starts the Rust converter, launches **Vite** on `http://127.0.0.1:5173/`, and opens the browser. The UI proxies `/api` to `http://localhost:5080`.
+- **WASM editor bundle:** `npm run editor:build --prefix Front` (Trunk → `Front/public/editor/`). Required once before document tabs work. Optional on every API build: `dotnet build -p:BuildWasmEditor=true`.
+
+### DOCX open path (library → editor tab)
+
+1. Upload or create → `useWorkspaceTransfers` / `useWorkspaceEditor.submitDialog` → `POST /api/documents/upload` or `POST /api/documents/`.
+2. `useWorkspaceEditor.open` → `openEditorTab(/editor/index.html?id=…)` (fallback iframe if pop-ups blocked).
+3. Editor tab: `editor-host.js` → `GET /api/account/me`, `GET /api/documents/{id}/snapshot` → WASM `papyrus-web` shell (Rust `cloud::load`).
+4. Saves: WASM → `papyrusHost.save` → `PUT /api/documents/{id}/content`; library tab hears `papyrus:saved` on `window.opener`.
+
 ## Engine (`Application/`)
 
 - Treat as **upstream WordCraft** with a thin Papyrus overlay (hosted build, `cloud.rs` host naming).

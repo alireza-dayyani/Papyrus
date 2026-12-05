@@ -1,5 +1,5 @@
 <script setup>
-import { provide } from "vue";
+import { provide, reactive } from "vue";
 import LetterEditor from "./LetterEditor.vue";
 import { t } from "./i18n";
 import { useWorkspaceApp } from "./composables/useWorkspaceApp";
@@ -9,7 +9,7 @@ import DocumentEditorView from "./views/DocumentEditorView.vue";
 import WorkspaceMainView from "./views/WorkspaceMainView.vue";
 import WorkspaceOverlays from "./views/WorkspaceOverlays.vue";
 
-const workspace = useWorkspaceApp();
+const workspace = reactive(useWorkspaceApp());
 provide(WORKSPACE_KEY, workspace);
 </script>
 

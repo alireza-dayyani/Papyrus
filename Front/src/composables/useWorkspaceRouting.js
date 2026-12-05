@@ -11,8 +11,30 @@ export function useWorkspaceRouting({
   showAdministration,
   adminView,
   studioView,
+  openPasswordReset,
+  confirmEmail,
 }) {
   async function openFromHash() {
+    const resetMatch = location.hash.match(
+      /^#\/reset-password\?email=([^&]+)&token=(.+)$/i,
+    );
+    if (resetMatch) {
+      openPasswordReset(
+        decodeURIComponent(resetMatch[1]),
+        decodeURIComponent(resetMatch[2]),
+      );
+      return;
+    }
+    const confirmMatch = location.hash.match(
+      /^#\/confirm-email\?userId=([^&]+)&token=(.+)$/i,
+    );
+    if (confirmMatch) {
+      await confirmEmail(
+        decodeURIComponent(confirmMatch[1]),
+        decodeURIComponent(confirmMatch[2]),
+      );
+      return;
+    }
     const letterMatch = location.hash.match(
       /^#\/letters\/([a-f\d-]+)\/edit\?version=(\d+)$/i,
     );

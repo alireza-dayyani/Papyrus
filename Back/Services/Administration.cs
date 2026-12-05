@@ -17,7 +17,11 @@ public static class AccessRoles
     public static async Task<AccountResponse> AccountAsync(IdentityUser user, UserManager<IdentityUser> users)
     {
         var roles = await users.GetRolesAsync(user);
-        return new AccountResponse(user.Email!, roles.Contains(Admin) || roles.Contains(SuperAdmin), roles.Contains(SuperAdmin));
+        return new AccountResponse(
+            user.Email!,
+            roles.Contains(Admin) || roles.Contains(SuperAdmin),
+            roles.Contains(SuperAdmin),
+            user.EmailConfirmed);
     }
 }
 

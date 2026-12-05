@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -15,9 +16,20 @@ const result = spawnSync("trunk", args, {
       process.env.CARGO_TARGET_DIR || join(workspace, "Application/target-web"),
   },
 });
-if (result.error)
+if (result.error) {
   console.error(
     "Install the WebAssembly target and Trunk first. See README.md.",
     result.error.message,
   );
-process.exit(result.status ?? 1);
+  process.exit(1);
+}
+if ((result.status ?? 1) !== 0) process.exit(result.status ?? 1);
+const editorDir = join(workspace, "Front/public/editor");
+const hostSrc = join(workspace, "Front/public/editor-host.js");
+mkdirSync(editorDir, { recursive: true });
+copyFileSync(hostSrc, join(editorDir, "editor-host.js"));
+const verify = spawnSync(process.execPath, ["scripts/verify-editor.mjs"], {
+  cwd: join(workspace, "Front"),
+  stdio: "inherit",
+});
+process.exit(verify.status ?? 1);

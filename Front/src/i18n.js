@@ -46,12 +46,13 @@ export function errorMessage(error, context) {
     });
   if (error.code === "archive_too_large") return t("archiveTooLarge");
   if (error.code === "preview_blocked") return t("previewBlocked");
+  if (error.code === "email_not_confirmed") return t("emailNotConfirmed");
   if (error.status === 413) return t("tooLarge", { limit });
   if (context === "admin" && error.status === 409) return t("recordChanged");
   const key = {
     400: "invalid",
     401: context === "login" ? "authError" : "session",
-    403: "forbidden",
+    403: context === "login" && error.code === "email_not_confirmed" ? "emailNotConfirmed" : "forbidden",
     404: "unavailable",
     409: "conflict",
     413: "tooLarge",

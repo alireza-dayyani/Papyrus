@@ -51,6 +51,8 @@ export function useWorkspaceApp() {
     showAdministration: chrome.showAdministration,
     adminView: chrome.adminView,
     studioView: chrome.studioView,
+    openPasswordReset: session.openReset,
+    confirmEmail: session.confirmEmail,
   });
 
   async function afterAuth() {
@@ -176,6 +178,11 @@ export function useWorkspaceApp() {
     mode: session.mode,
     email: session.email,
     password: session.password,
+    resetToken: session.resetToken,
+    authNotice: session.authNotice,
+    editorConflict: editor.editorConflict,
+    editorReloadKey: editor.editorReloadKey,
+    reloadEditorFromServer: editor.reloadEditorFromServer,
     search,
     active: editor.active,
     editorFrame: editor.editorFrame,

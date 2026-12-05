@@ -16,13 +16,15 @@ const documents = [
   updatedAt: Date.parse("2026-10-30T12:00:00Z"),
 }));
 async function mock(page, authenticated = true) {
-  await page.route("**/api/**", async (route) => {
-    const path = new URL(route.request().url()).pathname.replace("/api", "");
+  await page.route("**/*", async (route) => {
+    if (!route.request().url().includes("/api/")) return route.continue();
+    const path = new URL(route.request().url()).pathname.replace(/^.*\/api/, "");
+    if (path === "/csrf") return route.fulfill({ json: { token: "playwright-csrf" } });
     let data = { items: [], total: 0, hasMore: false, page: 1 };
     if (path === "/account/me") {
       if (!authenticated) return route.fulfill({ status: 401, json: {} });
-      data = { email: "alex@example.test", isAdmin: true };
-    } else if (path === "/library")
+      return route.fulfill({ json: { email: "alex@example.test", isAdmin: true } });
+    } else if (path === "/library" || path.startsWith("/library?"))
       data = { items: documents, total: 3, hasMore: false };
     else if (path === "/documents/") data = documents;
     else if (path === "/documents/formats" || path === "/admin/settings")
@@ -32,6 +34,8 @@ async function mock(page, authenticated = true) {
         maxUploadMiB: 10,
         version: 1,
       };
+    else if (path === "/templates/" || path.startsWith("/templates/?"))
+      data = { items: [], hasMore: false, total: 0 };
     else if (path === "/templates/fields") data = { fields: [], required: [] };
     else if (path === "/retention/")
       data = { version: 1, enabled: false, days: 90, keepLatest: 10 };

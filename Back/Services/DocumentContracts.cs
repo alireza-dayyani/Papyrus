@@ -19,5 +19,9 @@ public static class DocumentEndpointHelpers
     public static IResult Conflict() =>
         Results.Problem(
             "This document changed in another tab. Download your current work before reopening the saved copy.",
-            statusCode: 409);
+            statusCode: 409,
+            extensions: new Dictionary<string, object?> { ["code"] = "document_version_conflict" });
+
+    public static bool SameContent(StoredDocument document, ReadOnlySpan<byte> bytes)
+        => document.Content.AsSpan().SequenceEqual(bytes);
 }

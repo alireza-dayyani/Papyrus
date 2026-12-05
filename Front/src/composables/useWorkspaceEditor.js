@@ -1,8 +1,12 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, previewPdf } from "../services/api.js";
+import {
+  editorDocumentUrl,
+  openEditorTab,
+} from "../editorEmbed.js";
 import { locale, t, errorMessage } from "../i18n";
 
-/** Hosted Rust editor: iframe URL, save bridge, and unsaved navigation guards. */
+/** Hosted Rust editor: dedicated tab by default, iframe fallback when pop-ups are blocked. */
 export function useWorkspaceEditor({ error, refresh, mode }) {
   const active = ref(null);
   const editorFrame = ref(null);
@@ -11,6 +15,8 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
   const editorDirty = ref(false);
   const editorSource = ref("");
   const editorPending = ref(false);
+  const editorConflict = ref(false);
+  const editorReloadKey = ref(0);
 
   const dialog = ref(null);
   const title = ref("");
@@ -22,6 +28,21 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     return !editorDirty.value || window.confirm(t("leave"));
   }
 
+  function openEmbedded(document) {
+    active.value = document;
+    editorStatus.value = t("openingDocument");
+    editorDirty.value = false;
+    editorPending.value = false;
+    editorFailed.value = false;
+    editorConflict.value = false;
+    editorReloadKey.value++;
+    editorSource.value = editorDocumentUrl(document, {
+      lang: locale.value,
+      reload: editorReloadKey.value,
+    });
+    history.replaceState(null, "", `/#/documents/${document.id}`);
+  }
+
   function open(document) {
     if (document.permission === "read") {
       previewPdf(
@@ -29,13 +50,14 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
       ).catch((e) => (error.value = errorMessage(e)));
       return;
     }
-    active.value = document;
-    editorStatus.value = t("openingDocument");
-    editorDirty.value = false;
-    editorPending.value = false;
-    editorFailed.value = false;
-    editorSource.value = `/editor/index.html?id=${document.id}&lang=${locale.value}`;
-    history.replaceState(null, "", `/#/documents/${document.id}`);
+    error.value = "";
+    const url = editorDocumentUrl(document, { lang: locale.value });
+    if (openEditorTab(url)) {
+      history.replaceState(null, "", `/#/documents/${document.id}`);
+      return;
+    }
+    error.value = t("editorPopupBlocked");
+    openEmbedded(document);
   }
 
   async function closeEditor() {
@@ -102,6 +124,27 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     }
   }
 
+  async function reloadEditorFromServer() {
+    if (!active.value) return;
+    error.value = "";
+    try {
+      const snapshot = await api(`/documents/${active.value.id}/snapshot`);
+      active.value = { ...active.value, ...snapshot.metadata };
+      editorFailed.value = false;
+      editorConflict.value = false;
+      editorDirty.value = false;
+      editorPending.value = false;
+      editorStatus.value = t("saved");
+      editorReloadKey.value++;
+      editorSource.value = editorDocumentUrl(active.value, {
+        lang: locale.value,
+        reload: editorReloadKey.value,
+      });
+    } catch (e) {
+      error.value = errorMessage(e);
+    }
+  }
+
   function requestSave() {
     editorFrame.value?.contentWindow?.postMessage(
       { type: "papyrus:save-request" },
@@ -110,13 +153,18 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
   }
 
   function editorMessage(event) {
-    if (
-      event.origin !== location.origin ||
-      event.source !== editorFrame.value?.contentWindow ||
-      !event.data?.type?.startsWith("papyrus:")
-    )
+    if (event.origin !== location.origin || !event.data?.type?.startsWith("papyrus:"))
       return;
     const message = event.data;
+    if (message.type === "papyrus:saved" && message.document?.id) {
+      refresh().catch((e) => (error.value = errorMessage(e)));
+    }
+    if (
+      active.value &&
+      event.source !== editorFrame.value?.contentWindow
+    )
+      return;
+    if (!active.value) return;
     if (message.type === "papyrus:state") {
       editorPending.value = message.pending;
       editorDirty.value = message.dirty || message.pending;
@@ -130,8 +178,11 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
       active.value = { ...active.value, ...message.document };
       editorStatus.value = t("saved");
       editorFailed.value = false;
+      editorConflict.value = false;
       history.replaceState(null, "", `/#/documents/${message.document.id}`);
     } else if (message.type === "papyrus:error") {
+      const conflict =
+        message.status === 409 || message.code === "document_version_conflict";
       editorStatus.value = errorMessage({
         status: message.status,
         message: message.message,
@@ -139,6 +190,7 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
         maxBytes: message.maxBytes,
       });
       editorFailed.value = true;
+      editorConflict.value = conflict;
     } else if (message.type === "papyrus:ready") {
       if (message.document)
         active.value = { ...active.value, ...message.document };
@@ -178,6 +230,8 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     editorDirty,
     editorSource,
     editorPending,
+    editorConflict,
+    editorReloadKey,
     dialog,
     title,
     dialogBusy,
@@ -189,5 +243,6 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     showDialog,
     submitDialog,
     requestSave,
+    reloadEditorFromServer,
   };
 }

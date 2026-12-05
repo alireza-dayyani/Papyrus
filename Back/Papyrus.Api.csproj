@@ -18,6 +18,12 @@
     <RustBuiltPath>$(MSBuildProjectDirectory)/../Application/target/$(RustProfileDirectory)/$(RustBuiltName)</RustBuiltPath>
     <RustDeployPath>$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\$(RustExecutableName)</RustDeployPath>
   </PropertyGroup>
+  <Target Name="BuildEditorHostBridge" BeforeTargets="Build" Condition="'$(SkipEditorBuild)' != 'true'">
+    <Exec Command="npm run editor-host:build" WorkingDirectory="$(MSBuildProjectDirectory)/../Front" />
+  </Target>
+  <Target Name="BuildWasmEditor" BeforeTargets="Build" Condition="'$(BuildWasmEditor)' == 'true'">
+    <Exec Command="npm run editor:build" WorkingDirectory="$(MSBuildProjectDirectory)/../Front" />
+  </Target>
   <Target Name="BuildRustConverter" BeforeTargets="Build" Condition="'$(SkipRustBuild)' != 'true'">
     <Exec Command="cargo build --locked -p $(RustCrate) $(RustBuildArguments)" WorkingDirectory="$(MSBuildProjectDirectory)/../Application" />
     <MakeDir Directories="$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)" />

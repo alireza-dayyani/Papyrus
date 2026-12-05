@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node scripts/copy-notices.mjs && npm run editor-host:build",
+    "predev": "node scripts/copy-notices.mjs && npm run editor-host:build && node scripts/verify-editor.mjs",
     "dev": "vite --host 127.0.0.1",
+    "clean": "node scripts/clean-dev.mjs",
+    "editor:verify": "node scripts/verify-editor.mjs",
     "prebuild": "node scripts/copy-notices.mjs && npm run editor-host:build",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",

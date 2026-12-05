@@ -15,9 +15,12 @@ const ws = useWorkspace();
       </button>
       <div class="editor-title">
         <strong dir="auto">{{ ws.active.title }}</strong
-        ><span :class="{ 'save-error': ws.editorFailed }" role="status">{{
-          ws.editorStatus
-        }}</span>
+        ><span
+          :class="{ 'save-error': ws.editorFailed }"
+          role="status"
+          aria-live="polite"
+          >{{ ws.editorStatus }}</span
+        >
       </div>
       <div class="editor-tools">
         <LanguagePicker /><select
@@ -55,15 +58,26 @@ const ws = useWorkspace();
       </div>
     </header>
     <p v-if="ws.error" class="error" role="alert">{{ ws.error }}</p>
+    <div
+      v-if="ws.editorConflict"
+      class="editor-warning editor-conflict"
+      role="alert"
+    >
+      <p>{{ t("conflictReload") }}</p>
+      <button type="button" class="primary" @click="ws.reloadEditorFromServer">
+        {{ t("reloadLatest") }}
+      </button>
+    </div>
     <iframe
-      :ref="(el) => (ws.editorFrame.value = el)"
+      :key="ws.editorReloadKey"
+      :ref="(el) => (ws.editorFrame = el)"
       :src="ws.editorSource"
       :sandbox="EDITOR_IFRAME_SANDBOX"
       :title="t('editor')"
       allow="clipboard-read; clipboard-write; fullscreen"
       class="editor-frame"
-    ></iframe>
-    <div v-if="ws.editorFailed" class="editor-warning" role="alert">
+    />
+    <div v-if="ws.editorFailed && !ws.editorConflict" class="editor-warning" role="alert">
       {{ ws.editorStatus }} {{ t("recovery") }}
     </div>
   </div>

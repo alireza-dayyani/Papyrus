@@ -10,6 +10,7 @@ const ws = useWorkspace();
 </script>
 
 <template>
+  <a class="skip-link" href="#workspace-main">{{ t("skipToContent") }}</a>
   <div class="workspace">
     <aside class="sidebar">
       <a class="brand" href="/" dir="ltr" @click.prevent="ws.showDocuments()"
@@ -90,7 +91,7 @@ const ws = useWorkspace();
         </button>
       </div>
     </aside>
-    <main class="main-content">
+    <main id="workspace-main" class="main-content" tabindex="-1">
       <header class="workspace-top">
         <span
           >{{ t("workspace") }} <span class="crumb">/</span>
@@ -110,7 +111,7 @@ const ws = useWorkspace();
       <StudioPanel
         v-if="ws.studioStarted"
         v-show="ws.studioView && !ws.adminView"
-        :ref="(el) => (ws.studioPanel.value = el)"
+        :ref="(el) => (ws.studioPanel = el)"
         embedded
         :initial-tab="ws.studioTab"
         :initial-letter-id="ws.selectedLetterId"
@@ -140,7 +141,7 @@ const ws = useWorkspace();
           </div>
         </div>
         <input
-          :ref="(el) => (ws.fileInput.value = el)"
+          :ref="(el) => (ws.fileInput = el)"
           class="visually-hidden"
           type="file"
           accept=".docx,.odt,.rtf,.txt,.md,.json"
