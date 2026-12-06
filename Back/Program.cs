@@ -53,7 +53,9 @@ builder.Services.AddAntiforgery(o =>
     o.HeaderName = "X-CSRF-TOKEN";
     o.SuppressReadingTokenFromFormBody = true;
     o.Cookie.Name = "Papyrus.Csrf";
-    o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SameSite = builder.Environment.IsDevelopment()
+        ? SameSiteMode.Lax
+        : SameSiteMode.Strict;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
 builder.Services.AddRateLimiter(o =>

@@ -64,20 +64,28 @@ public sealed class ViteDevServerHostedService(
 
         if (await IsDevUiRunningAsync())
         {
-            logger.LogInformation(
-                "Vite is already serving {DevUiUrl}. API proxy target: {ApiUrl}",
-                DevUiUrl,
+            if (await IsDevUiProxyHealthyAsync())
+            {
+                logger.LogInformation(
+                    "Vite is already serving {DevUiUrl}. API proxy target: {ApiUrl}",
+                    DevUiUrl,
+                    apiUrl);
+                return;
+            }
+
+            logger.LogError(
+                "Port 5173 is in use but /api/health via the Vite proxy failed. Stop the other process on 5173, then restart the API so Vite can proxy to {ApiUrl}. Sign-in will not work until the proxy reaches the API.",
                 apiUrl);
             return;
         }
 
-        var npm = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
+        var (command, arguments) = NpmDevCommand();
         process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = npm,
-                Arguments = "run dev",
+                FileName = command,
+                Arguments = arguments,
                 WorkingDirectory = frontRoot,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -150,6 +158,20 @@ public sealed class ViteDevServerHostedService(
         }
     }
 
+    private static async Task<bool> IsDevUiProxyHealthyAsync()
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            using var response = await client.GetAsync($"{DevUiUrl.TrimEnd('/')}/api/health");
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+    }
+
     private static async Task<bool> WaitForDevUiAsync()
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
@@ -170,5 +192,12 @@ public sealed class ViteDevServerHostedService(
         }
 
         return false;
+    }
+
+    private static (string Command, string Arguments) NpmDevCommand()
+    {
+        if (OperatingSystem.IsWindows())
+            return (Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /s /c \"npm run dev\"");
+        return ("npm", "run dev");
     }
 }

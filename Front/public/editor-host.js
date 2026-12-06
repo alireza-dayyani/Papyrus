@@ -3,7 +3,7 @@
   function createHttpClient({
     basePath = "/api",
     accountHeader,
-    csrfUnavailableMessage = "Cannot connect to your workspace. Please try again.",
+    csrfUnavailableMessage = "The workspace API is not reachable. Start the API and open http://127.0.0.1:5173/.",
     unauthorizedMessage = "Please sign in to continue.",
     genericMessage = "Something went wrong. Please try again."
   } = {}) {
@@ -13,18 +13,28 @@
       const response = await fetch(`${basePath}/csrf`, {
         credentials: "same-origin"
       });
-      if (!response.ok) throw new Error(csrfUnavailableMessage);
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw buildError(
+          {
+            ...problem,
+            detail: problem.detail || (response.status === 503 ? csrfUnavailableMessage : void 0)
+          },
+          response.status
+        );
+      }
       token = (await response.json()).token;
     }
     function resetCsrf() {
       token = void 0;
     }
     function buildError(problem, status) {
+      const code = problem.code ?? (typeof problem.title === "string" && problem.title.toLowerCase().includes("api unavailable") ? "api_unavailable" : void 0);
       const error = new Error(
         problem.errors ? Object.values(problem.errors).flat().join(" ") : problem.detail || (status === 401 ? unauthorizedMessage : genericMessage)
       );
       error.status = status;
-      error.code = problem.code;
+      error.code = code;
       error.maxBytes = problem.maxBytes;
       error.issues = problem.issues;
       return error;

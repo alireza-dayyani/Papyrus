@@ -3,7 +3,7 @@ export const EDITOR_IFRAME_SANDBOX =
   "allow-scripts allow-same-origin allow-downloads allow-popups allow-modals";
 
 /** URL of the fullscreen WASM editor for a library document. */
-export function editorDocumentUrl(document, { lang, reload, webgl = true } = {}) {
+export function editorDocumentUrl(document, { lang, reload, webgl = false } = {}) {
   const params = new URLSearchParams({ id: document.id });
   if (lang) params.set("lang", lang);
   if (reload) params.set("r", String(reload));
@@ -12,7 +12,7 @@ export function editorDocumentUrl(document, { lang, reload, webgl = true } = {})
 }
 
 /** URL of the fullscreen WASM editor for a letter working copy. */
-export function editorLetterUrl(letter, { version, lang, webgl = true } = {}) {
+export function editorLetterUrl(letter, { version, lang, webgl = false } = {}) {
   const params = new URLSearchParams({
     letter: letter.id,
     version: String(version ?? letter.version),

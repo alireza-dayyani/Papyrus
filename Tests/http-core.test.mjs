@@ -10,4 +10,9 @@ test("createHttpClient honors custom auth messages", () => {
   assert.equal(buildError({}, 401).message, "Sign in");
   assert.equal(buildError({ detail: "Denied" }, 403).message, "Denied");
   assert.equal(buildError({}, 500).message, "Try again");
+  assert.equal(
+    buildError({ title: "API unavailable", detail: "Start the API." }, 503)
+      .code,
+    "api_unavailable",
+  );
 });

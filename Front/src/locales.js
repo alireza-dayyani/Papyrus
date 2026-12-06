@@ -115,6 +115,8 @@ export const messages = {
     error: "Something went wrong. Please try again.",
     previewBlocked: "Allow pop-ups for this site to preview PDFs in a new tab.",
     network: "Cannot connect. Check your connection and try again.",
+    apiUnavailable:
+      "The workspace API is not reachable. Run the API (dotnet run --project Back/Papyrus.Api.csproj) and use http://127.0.0.1:5173/.",
     authError:
       "Email or password is incorrect, or sign-in is temporarily locked.",
     session: "Please sign in to continue.",
@@ -299,6 +301,8 @@ export const messages = {
     previewBlocked:
       "برای پیش‌نمایش PDF در زبانهٔ جدید، پنجره‌های بازشو را برای این سایت مجاز کنید.",
     network: "ارتباط برقرار نشد. اتصال اینترنت را بررسی کنید.",
+    apiUnavailable:
+      "API workspace در دسترس نیست. API را اجرا کنید (dotnet run --project Back/Papyrus.Api.csproj) و از http://127.0.0.1:5173/ استفاده کنید.",
     authError: "ایمیل یا گذرواژه نادرست است، یا ورود موقتاً قفل شده است.",
     session: "برای ادامه دوباره وارد حساب شوید.",
     conflict:
