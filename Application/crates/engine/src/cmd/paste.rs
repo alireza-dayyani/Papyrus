@@ -563,6 +563,7 @@ pub(crate) fn adopt(s: &mut Session, mut src: Document) -> Fragment {
         }
     };
     let mut frag = s.doc.adopt(src);
+    remap_block_styles(&mut frag.blocks);
     // Pasted pictures fit the room where they go, like Insert › Pictures: the table cell, the
     // column, its own section (#5428; layout keeps their size). Measured (a layout) only when
     // the fragment holds an inline picture.

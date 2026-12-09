@@ -14,7 +14,10 @@ use inkstone_doc::picfx::PicFx;
 
 mod draw;
 mod nav;
+pub(crate) mod objects;
 mod text;
+
+pub(crate) use objects::ObjectLookup;
 
 pub(crate) struct Exporter<'a> {
     pub(crate) doc: &'a Document,
@@ -33,6 +36,8 @@ pub(crate) struct Exporter<'a> {
     pub(crate) images: HashMap<(String, i32, i32), Option<Image>>,
     /// Parsed metafiles by media key (`None`: not readable).
     pub(crate) vectors: HashMap<String, Option<Arc<Vector>>>,
+    /// Inline objects indexed lazily by paragraph prefix for tagging figures in PDF order.
+    pub(crate) object_lookup: ObjectLookup<'a>,
     pub(crate) tags: Vec<TagEntry>,
     pub(crate) tag_index: HashMap<(StoryRef, DocPath), usize>,
     /// Where the item being drawn is read ([`TagEntry::at`]).
@@ -266,7 +271,7 @@ impl Exporter<'_> {
                     }
                 }
                 Placed::Image { story, path, off, .. } => {
-                    let obj = self.doc.para(*story, path).and_then(|p| p.object_at(*off));
+                    let obj = self.object_lookup.get(*story, path, *off);
                     // A cell's background picture (no object of its own) is decoration too.
                     let role = if obj.is_some_and(InlineObject::is_decorative) || *off == usize::MAX {
                         Role::Artifact(ArtifactType::Other)
@@ -290,7 +295,7 @@ impl Exporter<'_> {
                     }
                 }),
                 Placed::Graphic { story, path, off, graphic, .. } => {
-                    let alt = match self.doc.para(*story, path).and_then(|p| p.object_at(*off)) {
+                    let alt = match self.object_lookup.get(*story, path, *off) {
                         Some(InlineObject::Graphic { alt, .. }) => graphic_alt(alt, graphic.kind).to_string(),
                         _ => graphic.kind.noun().to_string(),
                     };

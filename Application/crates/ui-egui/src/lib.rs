@@ -30,6 +30,8 @@ pub mod async_saves;
 pub mod a11y;
 pub mod a11y_pane;
 pub mod backstage;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod agents;
 pub mod canvas;
 pub mod caret_glide;
 pub mod chrome;
@@ -454,6 +456,9 @@ pub struct WordApp {
     pub(crate) packs_rt: language_packs::Runtime,
     /// The control channel's requests and replies, once a host started it.
     pub(crate) control: Option<craft::automation::control::ControlChannel>,
+    /// The consented agent link and the folders its requests are confined to (desktop only).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) agents: Option<agents::Agents>,
     /// The last screenshot token handed out; tokens start at 1.
     pub(crate) capture_token: u64,
     /// The Navigation pane's search box takes the keyboard on its next frame (Ctrl+F, #712).

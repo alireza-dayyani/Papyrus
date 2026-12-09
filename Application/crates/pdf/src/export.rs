@@ -102,6 +102,7 @@ fn write_attempt(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[us
         cmaps: HashMap::new(),
         images: HashMap::new(),
         vectors: HashMap::new(),
+        object_lookup: super::exporter::ObjectLookup::new(doc),
         tags: Vec::new(),
         tag_index: HashMap::new(),
         at: (0, 0),

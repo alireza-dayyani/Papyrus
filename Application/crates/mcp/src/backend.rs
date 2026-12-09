@@ -16,4 +16,8 @@ pub trait Backend {
     fn has_ui(&self) -> bool;
     /// Short human description ("headless", "connected to 127.0.0.1:7981").
     fn describe(&self) -> String;
+    /// Folders this backend permits automation to read and write, in MCP's `agent_folders` shape.
+    fn agent_folders(&mut self) -> Result<Value, String> {
+        Err("this backend does not report automation folders".into())
+    }
 }

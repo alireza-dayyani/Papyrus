@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +42,21 @@ if (!html.includes('id="inkstone_canvas"') && !html.includes('id="papyrus_canvas
 
 if (!existsSync(join(root, "editor-host.js"))) {
   fail("public/editor/editor-host.js is missing. Run npm run editor-host:build.");
+}
+
+const uiSources = join(
+  fileURLToPath(new URL("../../Application/crates/ui-egui/src", import.meta.url)),
+  "chrome",
+  "title_bar.rs",
+);
+if (existsSync(uiSources)) {
+  const bundleTime = statSync(indexPath).mtimeMs;
+  const sourceTime = statSync(uiSources).mtimeMs;
+  if (sourceTime > bundleTime + 1000) {
+    console.warn(
+      "[editor] UI sources are newer than public/editor/index.html — run: npm run editor:build",
+    );
+  }
 }
 
 console.log("[editor] public/editor assets look consistent with index.html");

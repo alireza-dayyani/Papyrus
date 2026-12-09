@@ -24,14 +24,26 @@ impl WordApp {
         let Some(mut channel) = self.control.take() else { return };
         let host = WindowHost::of(ctx);
         let document = self.capture_document();
+        #[cfg(not(target_arch = "wasm32"))]
+        let roots = self.agent_roots();
         channel.captures.note_windows(&host, document);
         let finished = channel.captures.drain(now(), document);
+        #[cfg(not(target_arch = "wasm32"))]
+        inkstone_engine::file_access::confine(roots.as_ref(), || {
+            channel.finish_captures(finished, &mut |path, bytes| control::write_automation_file(path, bytes));
+        });
+        #[cfg(target_arch = "wasm32")]
         channel.finish_captures(finished, &mut |path, bytes| control::write_automation_file(path, bytes));
         channel.poll_input(&host);
         channel.poll_access_trees(ctx);
         // A request run before the fonts are warm would see a layout with no usable atlas.
         if self.fonts_frames >= 2 {
             while let Some(req) = channel.next_request() {
+                #[cfg(not(target_arch = "wasm32"))]
+                let reply = {
+                    inkstone_engine::file_access::confine(roots.as_ref(), || control::handle(self, ctx, &req))
+                };
+                #[cfg(target_arch = "wasm32")]
                 let reply = control::handle(self, ctx, &req);
                 let document = self.capture_document();
                 channel.settle(req, reply, document, f64::from(ctx.global_style().animation_time) * 1000.0);

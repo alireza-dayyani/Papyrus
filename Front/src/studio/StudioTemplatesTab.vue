@@ -1,5 +1,6 @@
 <script setup>
 import { api } from "../api";
+import { reserveEditorTab } from "../editorEmbed.js";
 const { studio } = defineProps({ studio: { type: Object, required: true } });
 const w = studio.workspace;
 const T = studio.templates;
@@ -20,7 +21,10 @@ const {
 const st = studio.st;
 const fields = studio.fields;
 const required = studio.required;
-const createDocument = (item) => studio.createDocument(item);
+function createDocument(item) {
+  const reservedTab = reserveEditorTab();
+  return studio.createDocument(item, reservedTab);
+}
 const remove = (item) => task(() => removeTemplate(item, studio.confirmDelete));
 </script>
 

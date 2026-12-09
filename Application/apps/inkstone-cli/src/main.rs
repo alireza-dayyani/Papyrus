@@ -51,16 +51,12 @@ USAGE:
                                               documents and with {\"id\": N} makes one active
   inkstone-cli commands [--json]             list every command
   inkstone-cli parity [--markdown]           feature-catalog parity
-  inkstone-cli mcp --automation-read-root DIR --automation-write-root DIR [--author NAME]
-                                              MCP server on stdio, with a headless session.
-                                              Both roots are required: the agent's commands read
-                                              files (open, insert text or picture, mail-merge data,
-                                              templates…) only inside the read root and write them
-                                              (save, export, merge output…) only inside the write
-                                              root, links followed; the same folder may be both.
-                                              --connect HOST:PORT (bridge to the running app) is
-                                              refused until the app confines its control channel
-                                              (#3695, #5819).
+  inkstone-cli mcp [--automation-read-root DIR --automation-write-root DIR]
+                   [--when-closed launch|headless|error] [--author NAME]
+                                              MCP server on stdio; connects to a consented window
+                                              or uses a folder-confined headless session.
+                                              When overriding folders, give both roots. The same
+                                              folder may be used for reading and writing.
   inkstone-cli zotero <command> <file> [--cmd 'id={json}' …] [--save OUT] [--trace] [--port P]
                                               run a Zotero command on a document (Zotero must be
                                               running): addEditCitation, addEditBibliography,
@@ -233,7 +229,10 @@ fn headless_mcp(
 }
 
 fn arg_value(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+    let inline = format!("{name}=");
+    args.iter()
+        .find_map(|arg| arg.strip_prefix(&inline).map(str::to_owned))
+        .or_else(|| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned())
 }
 
 enum OptionArg<'a> {
@@ -367,17 +366,13 @@ const RUN_OPTIONS: &[OptionSpec] = &[
 ];
 const COMMANDS_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--json", takes_value: false }];
 const PARITY_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--markdown", takes_value: false }];
-/// Why `mcp` won't start unconfined (shared rule 18, #7124).
-const MCP_NEEDS_ROOTS: &str = "mcp: give both --automation-read-root DIR and --automation-write-root DIR: an agent's \
-     commands may read only inside the read root and write only inside the write root (the same folder may be both)";
+/// `mcp` accepts an explicit pair of roots; without them it uses the app's agent folders or refuses.
+const MCP_NEEDS_ROOTS: &str = "mcp: give both --automation-read-root DIR and --automation-write-root DIR when overriding the app's folders";
 
-/// Why `mcp --connect` is refused: the running app would not confine the agent's file access.
-// lean: refused outright; allow it once the app confines its control channel and reports both roots.
-const MCP_CONNECT_REFUSED: &str = "mcp: --connect is refused for now: the desktop app does not confine its control \
-     channel to automation roots yet (storytold/wordcraft#3695, #5819). Use the headless server: inkstone-cli mcp \
-     --automation-read-root DIR --automation-write-root DIR";
-
-const MCP_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--connect", takes_value: true }, OptionSpec { name: "--author", takes_value: true }];
+const MCP_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { name: "--author", takes_value: true },
+    OptionSpec { name: "--when-closed", takes_value: true },
+];
 const ZOTERO_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--cmd", takes_value: true },
     OptionSpec { name: "--save", takes_value: true },
@@ -733,21 +728,29 @@ fn run<S: AsRef<OsStr>>(args: &[S]) -> Result<(), Failure> {
         }
         "mcp" => {
             let (roots, rest) = automation_roots("mcp", &rest)?;
-            // Refused with or without a value, before the option check, so `--connect=…` gets this refusal rather than
-            // "unknown option": a bare trailing `--connect` must not slip past either.
             if rest.iter().any(|a| a == "--connect" || a.starts_with("--connect=")) {
-                return Err(MCP_CONNECT_REFUSED.into());
+                return Err("mcp: --connect is no longer needed; the server discovers the consented Inkstone window automatically".into());
             }
             validate_options("mcp", &rest, MCP_OPTIONS)?;
-            // Shared rule 18 (#7124): an agent entry point never runs unconfined.
-            let Some(roots) = roots.filter(|r| r.read_root().is_some() && r.write_root().is_some()) else {
+            if roots.as_ref().is_some_and(|roots| roots.read_root().is_none() || roots.write_root().is_none()) {
                 return Err(MCP_NEEDS_ROOTS.into());
-            };
-            // Every thread of this process, not only the server's: nothing reaches past the roots.
-            inkstone_engine::file_access::confine_process(roots.clone());
-            let show = |root: Option<&std::path::Path>| root.map_or_else(|| "none".to_string(), |r| r.display().to_string());
-            eprintln!("inkstone-cli: files confined: read root {}, write root {}", show(roots.read_root()), show(roots.write_root()));
-            let backend: Box<dyn inkstone_mcp::Backend> = Box::new(headless_mcp(roots, arg_value(&rest, "--author").as_deref())?);
+            }
+            let mut config = inkstone_mcp::live::LiveConfig::installed().ok_or_else(|| {
+                "mcp: could not locate the Inkstone settings folder; supply an explicit read and write root".to_string()
+            })?;
+            if let Some(roots) = roots.as_ref() {
+                config.read_root = roots.read_root().map(Path::to_path_buf);
+                config.write_root = roots.write_root().map(Path::to_path_buf);
+            }
+            config.author = arg_value(&rest, "--author");
+            if let Some(value) = arg_value(&rest, "--when-closed") {
+                config.when_closed = Some(inkstone_mcp::live::WhenAppClosed::parse(&value).ok_or_else(|| {
+                    "mcp: --when-closed must be launch, headless or error".to_string()
+                })?);
+            }
+            let cli = std::env::current_exe()?;
+            config.launch = inkstone_mcp::live::launcher(&cli);
+            let backend: Box<dyn inkstone_mcp::Backend> = Box::new(inkstone_mcp::live::Live::new(config));
             let mut server = inkstone_mcp::Server::new(backend);
             let stdin = std::io::stdin();
             // A client that closes our stdout has hung up: `serve` returns BrokenPipe and we end cleanly.
@@ -898,6 +901,7 @@ fn parity_markdown(p: &Value) -> String {
 }
 
 fn main() -> ExitCode {
+    inkstone_engine::malloc_tuning::apply();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // Language packs installed in the suite's font store are used; `proof.installPack` installs
     // only while the person has turned downloading on in the app.

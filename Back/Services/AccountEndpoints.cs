@@ -125,10 +125,15 @@ public static class AccountEndpoints
             return Results.Ok(new MessageResponse("A new confirmation email was sent."));
         }).RequireAuthorization().RequireRateLimiting("accounts");
 
-        if (configuration.GetValue("Accounts:ExposeEmailOutbox", false))
+        if (app.Environment.IsDevelopment() && configuration.GetValue("Accounts:ExposeEmailOutbox", false))
         {
-            accounts.MapGet("/email-outbox", (AccountEmailOutbox outbox) =>
-                Results.Ok(outbox.Snapshot())).ExcludeFromDescription();
+            accounts.MapGet("/email-outbox", (AccountEmailOutbox outbox, HttpContext http) =>
+            {
+                if (http.Connection.RemoteIpAddress is not { } address || !System.Net.IPAddress.IsLoopback(address))
+                    return Results.NotFound();
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.Ok(outbox.Snapshot());
+            }).ExcludeFromDescription();
         }
     }
 

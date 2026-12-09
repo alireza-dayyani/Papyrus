@@ -1,5 +1,5 @@
 <script setup>
-import { provide, reactive } from "vue";
+import { onBeforeUnmount, provide, reactive, watch } from "vue";
 import LetterEditor from "./LetterEditor.vue";
 import { t } from "./i18n";
 import { useWorkspaceApp } from "./composables/useWorkspaceApp";
@@ -11,6 +11,20 @@ import WorkspaceOverlays from "./views/WorkspaceOverlays.vue";
 
 const workspace = reactive(useWorkspaceApp());
 provide(WORKSPACE_KEY, workspace);
+
+function syncEditorChrome() {
+  document.documentElement.classList.toggle(
+    "editor-open",
+    !!(workspace.active || workspace.activeLetter),
+  );
+}
+
+watch(
+  () => workspace.active || workspace.activeLetter,
+  syncEditorChrome,
+  { immediate: true },
+);
+onBeforeUnmount(() => document.documentElement.classList.remove("editor-open"));
 </script>
 
 <template>
@@ -26,8 +40,7 @@ provide(WORKSPACE_KEY, workspace);
   />
   <DocumentEditorView v-else-if="workspace.active" />
   <WorkspaceMainView
-    v-if="workspace.user"
-    v-show="!workspace.active && !workspace.activeLetter"
+    v-if="workspace.user && !workspace.active && !workspace.activeLetter"
   />
   <WorkspaceOverlays />
 </template>

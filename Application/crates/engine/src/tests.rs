@@ -2280,6 +2280,36 @@ fn paste_keeps_destination_style_shading() {
     assert_eq!(s.doc.styles.resolve_para(&p.props).shading, Some(inkstone_doc::Rgb(0x22, 0x22, 0x22)), "destination style shading remains effective");
 }
 
+/// A conflicting imported style gets a new id, and the pasted paragraph follows that copy.
+#[test]
+fn paste_remaps_paragraph_styles_that_were_renamed() {
+    use inkstone_doc::{Document, Style, StyleKind};
+    let mut dst = s();
+    Arc::make_mut(&mut dst.doc.styles).upsert(Style {
+        id: "Same".into(),
+        name: "Destination style".into(),
+        kind: StyleKind::Paragraph,
+        chr: inkstone_doc::CharProps { bold: Some(false), ..Default::default() },
+        ..Default::default()
+    });
+
+    let mut src = Document::from_text("source paragraph");
+    Arc::make_mut(&mut src.styles).upsert(Style {
+        id: "Same".into(),
+        name: "Imported style".into(),
+        kind: StyleKind::Paragraph,
+        chr: inkstone_doc::CharProps { bold: Some(true), ..Default::default() },
+        ..Default::default()
+    });
+    src.para_mut(StoryRef::Body, &inkstone_doc::Path::top(0)).unwrap().props.style = Some("Same".into());
+
+    let frag = crate::cmd::paste::adopt(&mut dst, src);
+    let para = frag.blocks[0].as_para().unwrap();
+    assert_eq!(para.props.style.as_deref(), Some("Imported_Same"));
+    assert_eq!(dst.doc.styles.get("Imported_Same").unwrap().chr.bold, Some(true));
+    assert_eq!(dst.doc.styles.get("Same").unwrap().chr.bold, Some(false));
+}
+
 /// Multi-line VS Code paste keeps removable paragraph shading rather than stuck character shading,
 /// so Shading › No Color, Clear All Formatting, and Merge Formatting all clear the dark background (#6157).
 #[test]
@@ -4346,7 +4376,7 @@ fn tracked_style_change_round_trips_through_docx() {
     let ch = st.chr_change.as_ref().expect("the change survives the round trip");
     assert_eq!(ch.old.bold, None, "the change keeps Heading 1 as it was");
     let rev = d.revisions.get(ch.rev as usize).expect("the revision is read back");
-    assert_eq!((rev.kind, rev.author.as_str()), (RevisionKind::Format, "Inkstone User"));
+    assert_eq!((rev.kind, rev.author.as_str()), (RevisionKind::Format, "Papyrus User"));
 
     // And the change is resolved on the reopened document.
     let mut r = Session::new(d);
@@ -4745,7 +4775,7 @@ fn set_author_refuses_blank_names_and_clamps_long_ones() {
     let mut s = s();
     for bad in [json!(null), json!({}), json!({"name": 5}), json!({"name": ""}), json!({"name": " \t\n "}), json!({"name": "\u{0}\u{7}"})] {
         assert!(s.run("file.setAuthor", &bad).is_err(), "{bad} should be refused");
-        assert_eq!(s.author, "Inkstone User", "a refused name leaves the author alone");
+        assert_eq!(s.author, "Papyrus User", "a refused name leaves the author alone");
     }
     run(&mut s, "file.setAuthor", json!({"name": "Ada\u{0}\u{1b} Lovelace"}));
     assert_eq!(s.author, "Ada Lovelace", "control characters can't reach the saved XML");

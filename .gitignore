@@ -20,3 +20,6 @@ Tests/generated/
 *.suo
 *.papyrus-backup.zip
 Front/public/fonts/
+cookies.txt
+test-upload.md
+*.cookies

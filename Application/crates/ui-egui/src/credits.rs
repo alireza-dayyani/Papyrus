@@ -64,7 +64,7 @@ pub fn credits() -> Credits {
 }
 
 /// The About tab's contents: name, blurb, version and build, and the project links in the old About's order (site,
-/// Discord, source), one to a line.
+/// source), one to a line.
 pub fn about_info() -> AboutInfo {
     let build = option_env!("INKSTONE_BUILD_SHA").map(|s| s.get(..8).unwrap_or(s)).unwrap_or(tl!("development build"));
     // The dialog's own "Version {version}" words the line, so this is the number and the build only.
@@ -76,7 +76,6 @@ pub fn about_info() -> AboutInfo {
     )
     .links([
         AboutLink::new(tl!("getartcraft.com/apps/inkstone").to_string(), "https://getartcraft.com/apps/inkstone"),
-        AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
         AboutLink::new(tl!("Source code: github.com/alireza-dayyani/WebDav").to_string(), "https://github.com/alireza-dayyani/WebDav"),
     ])
     .built_with(tl!("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the Inkstone contributors.").to_string())

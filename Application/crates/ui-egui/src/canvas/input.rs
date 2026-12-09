@@ -165,9 +165,13 @@ impl<'a> PageTextTool<'a> {
         // A linked picture or shape under the pointer comes first: it lies over the text (#5267).
         let story = app.session.sel.focus.story;
         let link = crate::objects::link_at(app, layout, self.body, pos)
-            .or_else(|| layout.hit(page, x, y, story).and_then(|at| link_under(app, layout, page, x, y, &at)))?;
-        let target = if is_generated_bookmark_link(&link) { tl!("Current Document").to_string() } else { link };
-        Some(format!("{target}\n{}", crate::i18n::fmt(tl!("{key}+Click to follow link"), &[("key", self.link_key)])))
+            .or_else(|| layout.hit(page, x, y, story).and_then(|at| link_under(app, layout, page, x, y, &at)));
+        if let Some(link) = link {
+            let target = if is_generated_bookmark_link(&link) { tl!("Current Document").to_string() } else { link };
+            return Some(format!("{target}\n{}", crate::i18n::fmt(tl!("{key}+Click to follow link"), &[("key", self.link_key)])));
+        }
+        let at = layout.hit(page, x, y, app.session.sel.focus.story)?;
+        super::revision_tip::revision_under(app, layout, page, x, y, &at)
     }
 }
 

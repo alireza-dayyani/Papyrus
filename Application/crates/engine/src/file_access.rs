@@ -65,6 +65,12 @@ impl Root {
 }
 
 impl AutomationRoots {
+    /// A root set that grants no file access. Unlike passing `None` to [`confine`], this remains
+    /// confined and refuses both reads and writes.
+    pub fn none() -> Arc<Self> {
+        Arc::new(Self { read: None, write: None })
+    }
+
     /// The roots `read` and `write`, which must be existing folders; `None` when neither is given
     /// (nothing is confined then).
     pub fn new(read: Option<&Path>, write: Option<&Path>) -> Result<Option<Arc<Self>>, String> {

@@ -80,7 +80,7 @@ struct InkstoneTools {
 impl Tools for InkstoneTools {
     fn instructions(&self) -> String {
         format!(
-            "{INSTRUCTIONS} Backend: {}. Community: https://discord.gg/artcraft · https://getartcraft.com/apps/inkstone · https://github.com/storytold/wordcraft",
+            "{INSTRUCTIONS} Backend: {}. https://getartcraft.com/apps/inkstone · https://github.com/storytold/wordcraft",
             self.backend.describe()
         )
     }

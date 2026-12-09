@@ -47,11 +47,16 @@ pub fn inspect(app: &mut WordApp, ctx: &egui::Context) -> Value {
     let rect = |r: egui::Rect| [r.left(), r.top(), r.width(), r.height()];
     // PLAN: assumed `Label::as_str` and `Tone: Debug` (sh.A3 `status_message`, expiry handled there)
     let status = app.status_message().map(|m| json!({"text": m.text.as_str(), "tone": format!("{:?}", m.tone).to_lowercase()}));
+    #[cfg(not(target_arch = "wasm32"))]
+    let agent_link = app.agent_link_json();
+    #[cfg(target_arch = "wasm32")]
+    let agent_link = Value::Null;
     json!({
         "ui": app.prefs(),
         "view": app.session.view,
         "windows": app.session.windows,
         "proofing": app.spelling_review,
+        "agentLink": agent_link,
         "dialogs": open_dialogs(app),
         "window": [r.width(), r.height()],
         "canvasRect": app.canvas.canvas_rect().map(rect),

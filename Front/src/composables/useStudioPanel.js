@@ -86,8 +86,13 @@ export function useStudioPanel(props, emit) {
     return letters.duplicate(item);
   }
 
-  async function createDocument(item) {
-    return templates.createDocument(item, letters.dirty.value, confirmLeave);
+  async function createDocument(item, reservedTab) {
+    return templates.createDocument(
+      item,
+      letters.dirty.value,
+      confirmLeave,
+      reservedTab,
+    );
   }
 
   onMounted(() =>

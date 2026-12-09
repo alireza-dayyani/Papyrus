@@ -118,6 +118,8 @@ impl WordApp {
             font_notices: false,
             packs_rt: Default::default(),
             control: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: None,
             capture_token: 0,
             native_scale: 1.0,
             auto_scale_limit: f32::INFINITY,
@@ -250,6 +252,12 @@ impl WordApp {
     /// (a late paste, the control channel) is in `logic`.
     pub fn frame_input(&mut self, out: FrameOutput) -> FrameInput {
         if let Some(ctx) = self.ctx.clone() {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let roots = self.frame_roots(&ctx);
+                inkstone_engine::file_access::confine(roots.as_ref(), || self.run_fired(&ctx, &out));
+            }
+            #[cfg(target_arch = "wasm32")]
             self.run_fired(&ctx, &out);
             self.canvas.take_focus_after_pass(&ctx);
             self.native_scale = theme::usable_scale(ctx.native_pixels_per_point().unwrap_or(1.0));
@@ -362,6 +370,8 @@ impl WordApp {
             self.chrome.search = false;
         }
         self.pump_close_prompt();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.sync_agents(ctx);
         self.control_logic(ctx);
         self.watch_fonts(ctx);
         // A script, an agent or a later result may have made another document the active one.
@@ -410,6 +420,16 @@ impl WordApp {
     /// Lay out the windows: on the desktop each open document's in its own native window
     /// ([`windows`]), on the web the one window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let roots = self.frame_roots(ui.ctx());
+            inkstone_engine::file_access::confine(roots.as_ref(), || self.draw_ui(ui));
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.draw_ui(ui);
+    }
+
+    fn draw_ui(&mut self, ui: &mut egui::Ui) {
         if self.windows.native() {
             self.windows_ui(ui);
         } else {

@@ -546,6 +546,17 @@ fn main() -> eframe::Result {
             }
             let spool = Spool::new(host.jobs_shared().clone());
             let mut app = WordApp::new(session, services(spool.clone(), intake)).with_host(host).with_settings(settings.clone());
+            // The MCP CLI discovers this authenticated link through the settings folder. A
+            // separately requested --control server keeps its existing channel and behavior.
+            if control.port.is_none() {
+                let ctx = ctx.clone();
+                let link = craft::automation::agents::AgentLink::new(
+                    inkstone_control_key::settings_dir(),
+                    inkstone_ui_egui::agents::AGENT_APP_NAME,
+                );
+                let switch = craft::automation::agents::AgentSwitch::watch(inkstone_ui_egui::agents::LAUNCHER_APP_ID, move || ctx.request_repaint());
+                app = app.with_agents(inkstone_ui_egui::agents::Agents::new(link, switch));
+            }
             // PLAN: writer note 9 puts `with_settings` after `with_control`; it comes first here because
             // the region check below reads the saved region the settings apply.
             if std::env::var("INKSTONE_FILE_DIALOG").is_ok_and(|v| v.trim().eq_ignore_ascii_case("builtin")) {

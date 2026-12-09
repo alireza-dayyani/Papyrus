@@ -141,7 +141,7 @@ impl Server {
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {"name": "inkstone", "title": "Inkstone", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": "https://getartcraft.com/apps/inkstone"},
                     "instructions": format!(
-                        "{INSTRUCTIONS} Backend: {}. Community: https://discord.gg/artcraft · https://getartcraft.com/apps/inkstone · https://github.com/storytold/wordcraft",
+                        "{INSTRUCTIONS} Backend: {}. https://getartcraft.com/apps/inkstone · https://github.com/storytold/wordcraft",
                         self.backend.describe()
                     ),
                 }))

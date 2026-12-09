@@ -162,6 +162,8 @@ impl WordApp {
             packs_rt: _,
             // The control channel's screenshots and input go to the active window, whichever it is.
             control: _,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: _,
             capture_token: _,
             fallback_chooser: _,
             // The current command's origin, set and cleared around it.
@@ -249,6 +251,7 @@ impl WordApp {
             touchpad_scroll_speed: _,
             nav_pane: _,
             author: _,
+            integrations: _,
             language: _,
             editing: _,
             read_aloud_rate: _,
@@ -284,7 +287,6 @@ impl WordApp {
             backstage,
             backstage_page,
             nav_collapsed,
-            show_discord: _,
         } = ui;
         swap_fields!(w:
             canvas,

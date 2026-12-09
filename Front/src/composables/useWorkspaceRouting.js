@@ -43,7 +43,7 @@ export function useWorkspaceRouting({
       const result = await api(
         `/letters/${letterMatch[1]}?version=${letterMatch[2]}`,
       );
-      openLetterEditor(result.metadata);
+      openLetterEditor(result.metadata, { launchTab: false });
       return;
     }
     if (location.hash === "#/letters" || location.hash === "#/templates") {

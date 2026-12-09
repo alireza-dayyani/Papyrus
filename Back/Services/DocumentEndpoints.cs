@@ -52,16 +52,22 @@ public static class DocumentEndpoints
             var cleanTitle = DocumentEndpointHelpers.CleanTitle(title ?? Path.GetFileNameWithoutExtension(filename));
             if (cleanTitle is null) return Results.Problem("A title must contain 1–160 characters.", statusCode: 400);
             var extension = Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();
-            using var buffer = new MemoryStream();
-            await file.CopyToAsync(buffer, ct);
-            var content = await converter.ImportAsync(buffer.ToArray(), extension, maxUploadBytes, ct);
+            if (!DocumentConverter.ImportFormats.Contains(extension)) return Results.Problem("Unsupported upload format.", statusCode: 415);
+            // Multipart parsing is concurrency-limited by the endpoint's uploads policy. Keep one
+            // byte array for conversion instead of growing a MemoryStream and then duplicating it
+            // with ToArray(); the configured upload ceiling is at most 128 MiB.
+            var upload = GC.AllocateUninitializedArray<byte>(checked((int)file.Length));
+            await using (var stream = file.OpenReadStream())
+                await stream.ReadExactlyAsync(upload.AsMemory(), ct);
+            var content = await converter.ImportAsync(upload, extension, maxUploadBytes, ct);
             var document = new StoredDocument { OwnerId = Ownership.Owner(user), Title = cleanTitle, Content = content };
             db.Documents.Add(document);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/documents/{document.Id}", DocumentEndpointHelpers.Metadata(document));
         }).WithMetadata(new UploadPolicyRequest()).WithSummary("Upload a file into the current account")
           .WithDescription("Multipart fields: file (required), title (optional). Supports DOCX, ODT, RTF, TXT, Markdown and native JSON. The current administrator-configured upload limit is returned by /api/documents/formats. The Rust engine converts uploads into editable native documents.")
-          .Produces<DocumentMetadata>(201).ProducesProblem(400).ProducesProblem(413).ProducesProblem(415).ProducesProblem(422).ProducesProblem(503);
+          .RequireRateLimiting("uploads")
+          .Produces<DocumentMetadata>(201).ProducesProblem(400).ProducesProblem(413).ProducesProblem(415).ProducesProblem(422).ProducesProblem(429).ProducesProblem(503);
 
         documents.MapGet("/{id:guid}/download", async (Guid id, string? format, long? version, ClaimsPrincipal user, AppDbContext db, DocumentConverter converter, CancellationToken ct) =>
         {

@@ -29,6 +29,11 @@ pub(crate) fn comment_time(c: &inkstone_doc::Comment) -> String {
     stamp(&c.date, c.date_utc.as_deref(), offset_minutes)
 }
 
+/// A tracked revision's time in the user's local zone, using its UTC time when present.
+pub(crate) fn revision_time(revision: &inkstone_doc::Revision) -> String {
+    stamp(&revision.date, revision.date_utc.as_deref(), offset_minutes)
+}
+
 fn stamp(date: &str, date_utc: Option<&str>, offset: impl Fn(i64) -> i32) -> String {
     let utc = date_utc.and_then(parse).filter(|t| t.timed).map(|t| Time { zone: Some(t.zone.unwrap_or(0)), ..t });
     let local_date = || parse(date).map(|t| if date.trim_end().ends_with(['Z', 'z']) { Time { zone: None, ..t } } else { t });

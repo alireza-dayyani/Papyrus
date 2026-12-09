@@ -116,7 +116,11 @@ impl WordApp {
             .top(Slot::new("languagePack").size(SlotSize::Content).visible(language_packs::bar_offer(self)), |_| None, language_packs::pack_bar)
             .status(true, |_| None, chrome::status_bar::show)
             .body(|ui, _cx, app: &mut WordApp| {
-                if !app.has_document() || stale(app) {
+                if stale(app) {
+                    return;
+                }
+                if !app.has_document() {
+                    canvas::empty_state(app, ui);
                     return;
                 }
                 panes::show(app, ui, |ui, _cx, app| {
