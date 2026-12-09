@@ -95,6 +95,40 @@ pub(crate) fn interface_direction() -> craft::i18n::Direction {
     if crate::i18n::current().rtl() { craft::i18n::Direction::Rtl } else { craft::i18n::Direction::Ltr }
 }
 
+/// True when `text` contains Arabic-script letters (Persian, Arabic, Urdu, …).
+fn stem_has_rtl_script(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{0600}'..='\u{06FF}'
+                | '\u{0750}'..='\u{077F}'
+                | '\u{08A0}'..='\u{08FF}'
+                | '\u{FB50}'..='\u{FDFF}'
+                | '\u{FE70}'..='\u{FEFF}'
+        )
+    })
+}
+
+/// A document title for the window chrome: respect the title's script, not only the UI locale.
+pub(crate) fn document_title_stem(stem: &str) -> String {
+    let dir = if stem_has_rtl_script(stem) {
+        craft::i18n::Direction::Rtl
+    } else {
+        craft::i18n::base_direction(stem).unwrap_or_else(interface_direction)
+    };
+    craft::i18n::file_name(stem, dir)
+}
+
+/// Title bar caption: `{stem} — {state}` with isolates so mixed Persian and English read correctly.
+pub(crate) fn document_title_caption(stem: &str, state: &str) -> String {
+    let stem_display = document_title_stem(stem);
+    if interface_direction().is_rtl() || stem_has_rtl_script(stem) {
+        format!("{} — {}", craft::i18n::isolate(&stem_display), craft::i18n::ltr(state))
+    } else {
+        format!("{stem_display} — {state}")
+    }
+}
+
 /// Why the caret's language isn't spell-checked (dictionary unreadable or missing), if it isn't.
 pub(crate) fn dictionary_problem(lang: &str, unreadable: &Option<(std::path::PathBuf, String)>, missing: Option<&str>) -> Option<String> {
     match (unreadable, missing) {

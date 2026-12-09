@@ -93,11 +93,12 @@ pub struct Prefs {
     /// Headings whose sub-headings the Navigation pane hides (#1997); per session, not saved.
     #[serde(skip)]
     pub nav_collapsed: std::collections::HashSet<inkstone_doc::Path>,
-    pub show_discord: bool,
     /// User name (File › Options) for comments and tracked changes. `None` (no saved name) keeps
     /// the default; a saved empty name stays empty (#4368).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// File › Options › Agents: whether the user allows agent control and which folders it may use.
+    pub integrations: craft::automation::agents::AgentSettings,
     /// Interface language: `auto` (follow the system) or a code from [`i18n::LANGUAGES`].
     pub language: String,
     /// Editing preferences; the session owns them while running (see [`crate::WordApp::prefs`]).
@@ -199,8 +200,8 @@ impl Default for Prefs {
             pane_places: Default::default(),
             pane_order: Vec::new(),
             nav_collapsed: Default::default(),
-            show_discord: true,
             author: None,
+            integrations: craft::automation::agents::AgentSettings::default(),
             language: i18n::AUTO.into(),
             editing: inkstone_engine::Prefs::default(),
             read_aloud_rate: 1.0,

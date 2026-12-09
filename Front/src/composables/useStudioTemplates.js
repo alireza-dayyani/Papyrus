@@ -91,15 +91,26 @@ export function useStudioTemplates(workspace, emit, { st, fields, required }) {
     workspace.notice.value = st("saved");
   }
 
-  async function createDocument(item, dirty, confirmLeave) {
-    if (dirty && !confirmLeave()) return;
+  async function createDocument(item, dirty, confirmLeave, reservedTab) {
+    if (dirty && !confirmLeave()) {
+      reservedTab?.close();
+      return;
+    }
     const title = window.prompt(st("documentName"), item.metadata.title);
-    if (!title) return;
-    const document = await api(`/templates/${item.metadata.id}/render`, {
-      method: "POST",
-      body: { title, version: item.metadata.version, values: {} },
-    });
-    emit("open-document", document);
+    if (!title) {
+      reservedTab?.close();
+      return;
+    }
+    try {
+      const document = await api(`/templates/${item.metadata.id}/render`, {
+        method: "POST",
+        body: { title, version: item.metadata.version, values: {} },
+      });
+      emit("open-document", document, { reservedTab });
+      reservedTab = null;
+    } finally {
+      if (reservedTab && !reservedTab.closed) reservedTab.close();
+    }
   }
 
   async function uploadTemplateSource(event) {

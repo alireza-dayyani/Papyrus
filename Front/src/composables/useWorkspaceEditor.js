@@ -1,9 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, previewPdf } from "../services/api.js";
-import {
-  editorDocumentUrl,
-  openEditorTab,
-} from "../editorEmbed.js";
+import { editorDocumentUrl, reserveEditorTab } from "../editorEmbed.js";
+import { openShellInNewTab } from "../shellNavigation.js";
 import { locale, t, errorMessage } from "../i18n";
 
 /** Hosted Rust editor: dedicated tab by default, iframe fallback when pop-ups are blocked. */
@@ -43,21 +41,24 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     history.replaceState(null, "", `/#/documents/${document.id}`);
   }
 
-  function open(document) {
+  function open(document, { launchTab = true, reservedTab = null } = {}) {
     if (document.permission === "read") {
+      reservedTab?.close();
       previewPdf(
         `/documents/${document.id}/download?format=pdf&version=${document.version}`,
       ).catch((e) => (error.value = errorMessage(e)));
       return;
     }
     error.value = "";
-    const url = editorDocumentUrl(document, { lang: locale.value });
-    if (openEditorTab(url)) {
-      history.replaceState(null, "", `/#/documents/${document.id}`);
-      return;
+    const url = `/#/documents/${document.id}`;
+    const outcome = openShellInNewTab(url, {
+      launchTab,
+      reservedTab,
+      embed: () => openEmbedded(document),
+    });
+    if (outcome === "embedded" && launchTab) {
+      error.value = t("editorPopupBlocked");
     }
-    error.value = t("editorPopupBlocked");
-    openEmbedded(document);
   }
 
   async function closeEditor() {
@@ -81,14 +82,18 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
   async function submitDialog({ documentTemplates, onCreated }) {
     dialogBusy.value = true;
     dialogError.value = "";
+    let reservedTab = null;
     try {
       const current = dialog.value;
       if (current.kind === "create") {
+        reservedTab = reserveEditorTab();
         const template = documentTemplates.find(
           (x) => x.metadata.id === chosenTemplate.value,
         );
         const document = await api(
-          template ? `/templates/${template.metadata.id}/render` : "/documents/",
+          template
+            ? `/templates/${template.metadata.id}/render`
+            : "/documents/",
           {
             method: "POST",
             body: template
@@ -101,7 +106,8 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
           },
         );
         dialog.value = null;
-        onCreated(document);
+        onCreated(document, { reservedTab });
+        reservedTab = null;
       } else if (current.kind === "rename") {
         await api("/documents/" + current.document.id, {
           method: "PATCH",
@@ -120,6 +126,7 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
     } catch (e) {
       dialogError.value = errorMessage(e);
     } finally {
+      if (reservedTab && !reservedTab.closed) reservedTab.close();
       dialogBusy.value = false;
     }
   }
@@ -153,16 +160,16 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
   }
 
   function editorMessage(event) {
-    if (event.origin !== location.origin || !event.data?.type?.startsWith("papyrus:"))
+    if (
+      event.origin !== location.origin ||
+      !event.data?.type?.startsWith("papyrus:")
+    )
       return;
     const message = event.data;
     if (message.type === "papyrus:saved" && message.document?.id) {
       refresh().catch((e) => (error.value = errorMessage(e)));
     }
-    if (
-      active.value &&
-      event.source !== editorFrame.value?.contentWindow
-    )
+    if (active.value && event.source !== editorFrame.value?.contentWindow)
       return;
     if (!active.value) return;
     if (message.type === "papyrus:state") {
@@ -208,7 +215,11 @@ export function useWorkspaceEditor({ error, refresh, mode }) {
   watch(locale, () => {
     if (!editorFailed.value)
       editorStatus.value = t(
-        editorPending.value ? "saving" : editorDirty.value ? "unsaved" : "saved",
+        editorPending.value
+          ? "saving"
+          : editorDirty.value
+            ? "unsaved"
+            : "saved",
       );
   });
 

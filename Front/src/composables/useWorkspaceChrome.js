@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { language, t } from "../i18n";
+import { openShellInNewTab } from "../shellNavigation.js";
 
 /** Workspace sections: library, studio, administration, and letters overlay. */
 export function useWorkspaceChrome() {
@@ -30,13 +31,29 @@ export function useWorkspaceChrome() {
     if (studioView.value) studioView.value = tab;
   }
 
-  function openLetterEditor(letter) {
+  function embedLetter(letter) {
     activeLetter.value = letter;
     history.replaceState(
       null,
       "",
       `/#/letters/${letter.id}/edit?version=${letter.version}`,
     );
+  }
+
+  /** Open the letter editor shell in a new tab (same custom header as library documents). */
+  function openLetterEditor(
+    letter,
+    { launchTab = true, reservedTab = null, onPopupBlocked } = {},
+  ) {
+    const url = `/#/letters/${letter.id}/edit?version=${letter.version}`;
+    const outcome = openShellInNewTab(url, {
+      launchTab,
+      reservedTab,
+      embed: () => embedLetter(letter),
+    });
+    if (outcome === "embedded" && launchTab && onPopupBlocked) {
+      onPopupBlocked();
+    }
   }
 
   function closeLetterEditor(letter) {

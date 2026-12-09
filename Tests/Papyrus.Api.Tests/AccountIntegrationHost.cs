@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,9 @@ internal sealed class AccountIntegrationHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
+        // TestServer has no durable user profile key ring. An in-memory provider keeps antiforgery
+        // cookies functional without reading or writing the developer's machine-wide key store.
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Accounts:RequireConfirmedEmail"] = requireConfirmedEmail ? "true" : "false",

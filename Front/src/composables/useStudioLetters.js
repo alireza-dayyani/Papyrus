@@ -1,5 +1,6 @@
 import { computed, reactive, ref, watch } from "vue";
 import { api, previewPdf } from "../api.js";
+import { reserveEditorTab } from "../editorEmbed.js";
 import { t } from "../i18n.js";
 import { STUDIO_BOOKMARK_ALIASES as aliases } from "./studioConstants.js";
 
@@ -198,17 +199,23 @@ export function useStudioLetters(workspace, emit, { st, navigate, fields, requir
   }
 
   async function writeLetter() {
-    if (!form.title.trim())
-      form.title =
-        letterTemplates.value.find((x) => x.metadata.id === form.templateId)
-          ?.metadata.title || st("newLetter");
-    if (!current.value || dirty.value) await saveDraft();
-    current.value = await api(`/letters/${current.value.metadata.id}/editor`, {
-      method: "POST",
-      body: { version: current.value.metadata.version },
-    });
-    dirty.value = false;
-    emit("open-letter-editor", current.value.metadata);
+    let reservedTab = reserveEditorTab();
+    try {
+      if (!form.title.trim())
+        form.title =
+          letterTemplates.value.find((x) => x.metadata.id === form.templateId)
+            ?.metadata.title || st("newLetter");
+      if (!current.value || dirty.value) await saveDraft();
+      current.value = await api(`/letters/${current.value.metadata.id}/editor`, {
+        method: "POST",
+        body: { version: current.value.metadata.version },
+      });
+      dirty.value = false;
+      emit("open-letter-editor", current.value.metadata, { reservedTab });
+      reservedTab = null;
+    } finally {
+      if (reservedTab && !reservedTab.closed) reservedTab.close();
+    }
   }
 
   function defaultDisplayName(user) {
@@ -272,11 +279,12 @@ export function useStudioLetters(workspace, emit, { st, navigate, fields, requir
 
   function startPreview() {
     if (workspace.busy.value || !current.value) return;
-    const targetWindow = window.open("about:blank", "_blank", "noopener,noreferrer");
+    const targetWindow = window.open("about:blank", "_blank");
     if (!targetWindow) {
       workspace.error.value = t("previewBlocked");
       return;
     }
+    targetWindow.opener = null;
     workspace.task(() => operation("preview", targetWindow));
   }
 

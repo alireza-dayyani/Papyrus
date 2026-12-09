@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { api } from "../services/api.js";
 import { language, t, errorMessage } from "../i18n";
 import { maxUploadBytes, updateFileLimits } from "../fileLimits";
+import { reserveEditorTab } from "../editorEmbed.js";
 
 const UPLOAD_EXTENSIONS = ["docx", "odt", "rtf", "txt", "md", "json"];
 
@@ -22,6 +23,19 @@ export function useWorkspaceTransfers({ error, refresh, openDocument }) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (!file.size) {
+      error.value = t("tooLarge", { limit: uploadLimit.value });
+      return;
+    }
+    const extension = file.name.split(".").pop().toLowerCase();
+    if (!UPLOAD_EXTENSIONS.includes(extension)) {
+      error.value = t("uploadType");
+      return;
+    }
+
+    // Reserve the tab while the file-picker change still carries user activation; opening it
+    // only after the upload request finishes is blocked by browsers as an unsolicited popup.
+    let reservedTab = reserveEditorTab();
     error.value = "";
     uploading.value = true;
     try {
@@ -30,19 +44,16 @@ export function useWorkspaceTransfers({ error, refresh, openDocument }) {
         error.value = t("tooLarge", { limit: uploadLimit.value });
         return;
       }
-      const extension = file.name.split(".").pop().toLowerCase();
-      if (!UPLOAD_EXTENSIONS.includes(extension)) {
-        error.value = t("uploadType");
-        return;
-      }
       const body = new FormData();
       body.append("file", file);
       const document = await api("/documents/upload", { method: "POST", body });
+      openDocument(document, { reservedTab });
+      reservedTab = null;
       await refresh();
-      openDocument(document);
     } catch (e) {
       error.value = errorMessage(e);
     } finally {
+      if (reservedTab && !reservedTab.closed) reservedTab.close();
       uploading.value = false;
     }
   }

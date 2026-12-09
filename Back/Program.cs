@@ -72,6 +72,9 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("accounts", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.AddPolicy("uploads", context => RateLimitPartition.GetConcurrencyLimiter(
+        "document-uploads",
+        partition => new ConcurrencyLimiterOptions { PermitLimit = 2, QueueLimit = 0, QueueProcessingOrder = QueueProcessingOrder.OldestFirst }));
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddOptions<ConverterCapacityOptions>().BindConfiguration("Conversion")

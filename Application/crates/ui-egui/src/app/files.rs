@@ -326,94 +326,103 @@ impl WordApp {
     /// save goes on once it is written and the document is unchanged since; a cancelled or failed
     /// save brings the prompt back with the reason.
     pub(crate) fn settle_saves(&mut self) {
+        let finished = self.services.async_saves.as_ref().map(crate::async_saves::AsyncSaves::take_finished).unwrap_or_default();
+        for (id, outcome) in finished {
+            let ticket = PickId(id);
+            let Some(name) = self.saves_in_flight.iter().find(|save| save.ticket == ticket).map(|save| save.name.clone()) else { continue };
+            let picked = match outcome {
+                crate::async_saves::SaveOutcome::Saved => Picked::Downloaded(name),
+                crate::async_saves::SaveOutcome::Cancelled => Picked::Cancelled,
+                crate::async_saves::SaveOutcome::Failed(error) => Picked::Failed(error),
+            };
+            self.settle_save_answer(ticket, picked);
+        }
+
         let tickets: Vec<PickId> = self.saves_in_flight.iter().map(|s| s.ticket).collect();
         for ticket in tickets {
-            let Some(picked) = self.host.files().take_answer(ticket) else { continue };
-            let Some(i) = self.saves_in_flight.iter().position(|s| s.ticket == ticket) else { continue };
-            let mut save = self.saves_in_flight.swap_remove(i);
-            let current = self.session.document_id();
-            // A save that never reached its destination leaves no stamp of it, when the document is as
-            // the save left it (an edit since keeps its own marks and stays unsaved).
-            let mut undone = false;
-            if !matches!(picked, Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_))
-                && save.document == current
-                && save.rev == self.session.rev()
-                && let Some(undo) = save.undo_stamp.take()
+            if let Some(picked) = self.host.files().take_answer(ticket) {
+                self.settle_save_answer(ticket, picked);
+            }
+        }
+    }
+
+    fn settle_save_answer(&mut self, ticket: PickId, picked: Picked) {
+        let Some(i) = self.saves_in_flight.iter().position(|s| s.ticket == ticket) else { return };
+        let mut save = self.saves_in_flight.swap_remove(i);
+        let current = self.session.document_id();
+        // A save that never reached its destination leaves no stamp of it, when the document is as
+        // the save left it (an edit since keeps its own marks and stays unsaved).
+        let mut undone = false;
+        if !matches!(picked, Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_))
+            && save.document == current
+            && save.rev == self.session.rev()
+            && let Some(undo) = save.undo_stamp.take()
+        {
+            undo(&mut self.session);
+            undone = true;
+        }
+        if matches!(picked, Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_)) {
+            log::info!("save completed for {}", save.name);
+            // A destination that writes to an actual file gives the next Save a path to reuse.
+            if save.marked_saved
+                && picked.records_file()
+                && let Some(path) = picked.first_path()
             {
-                undo(&mut self.session);
-                undone = true;
-            }
-            // A download the browser accepted is a finished save too: the page holds no file of it.
-            if matches!(picked, Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_)) {
-                log::info!("saved {} through the save picker", save.name);
-                // The page now holds the document as that file (a hosted Save As or first Save, S-L159):
-                // the next Save goes back to it. A download names nothing the app could reopen.
-                if save.marked_saved
-                    && picked.records_file()
-                    && let Some(path) = picked.first_path()
-                {
-                    if save.document == current {
-                        self.session.path = Some(path);
-                    } else {
-                        let _ = self.session.with_document(save.document, |s| s.path = Some(path));
-                    }
+                if save.document == current {
+                    self.session.path = Some(path);
+                } else {
+                    let _ = self.session.with_document(save.document, |s| s.path = Some(path));
                 }
-            } else if save.marked_saved && save.document == current {
-                // The undone stamp already put `dirty` back as it was before the save (a clean document stays clean).
-                if !undone {
-                    self.session.dirty = true;                }
-            } else if save.marked_saved {
-                // Another document is shown: the one saved is unsaved again where it waits.
-                let _ = self.session.with_document(save.document, |s| s.dirty = true);
             }
-            if let Picked::Failed(error) = &picked {
-                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", error)]);
-                log::error!("the save picker couldn't save {}: {error}", save.name);
-                self.status(msg);
+        } else if save.marked_saved && save.document == current {
+            if !undone {
+                self.session.dirty = true;
             }
-            // The guard waits on this save when it asks about no one and its front document is
-            // the one saved.
-            let waits = self.closing.as_ref().is_some_and(|c| c.prompt.is_none() && c.guard.current() == Some(&save.document));
-            if !waits {
-                continue;
-            }
-            // A failed open was already reported by name in `execute_user`.
-            let then_open = self.closing.as_ref().is_some_and(|c| c.then == "file.open");
-            if let Err(e) = self.show_guard_document(save.document) {
-                self.cancel_closing();
-                self.status(e);
-                continue;
-            }
-            let result = match picked {
-                // Only when nothing changed since and no later save of it is still unconfirmed.
-                Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_)
-                    if !self.session.dirty && self.session.rev() == save.rev && !self.save_unconfirmed() =>
-                {
-                    let step = self.with_guard(|g| g.saved());
-                    self.drive_guard(step, None)
-                }
-                // Edited while the picker was open (those edits may not be written yet): ask again.
-                Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_) => {
-                    let step = self.with_guard(|g| g.retry_after_failure());
-                    self.drive_guard(step, None)
-                }
-                // No picker could be shown, or the answer is not one a save gets: nothing was written.
-                Picked::Cancelled | Picked::Unavailable(_) | Picked::Contents(_) => {
-                    let name = self.prompt_name();
-                    let message = i18n::fmt(tl!("Saving {name} was cancelled, so it is still open and nothing was lost."), &[("name", &name)]);
-                    self.prompt_again(message);
-                    Ok(Value::Null)
-                }
-                Picked::Failed(error) => {
-                    self.save_failed(&error);
-                    Ok(Value::Null)
-                }
-            };
-            if let Err(e) = result
-                && !then_open
+        } else if save.marked_saved {
+            let _ = self.session.with_document(save.document, |s| s.dirty = true);
+        }
+        if let Picked::Failed(error) = &picked {
+            let msg = i18n::fmt(tl!("Couldn't save {name}: {error}"), &[("name", &save.name), ("error", error)]);
+            log::error!("couldn't save {}: {error}", save.name);
+            self.status(msg);
+        }
+
+        let waits = self.closing.as_ref().is_some_and(|c| c.prompt.is_none() && c.guard.current() == Some(&save.document));
+        if !waits {
+            return;
+        }
+        let then_open = self.closing.as_ref().is_some_and(|c| c.then == "file.open");
+        if let Err(e) = self.show_guard_document(save.document) {
+            self.cancel_closing();
+            self.status(e);
+            return;
+        }
+        let result = match picked {
+            Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_)
+                if !self.session.dirty && self.session.rev() == save.rev && !self.save_unconfirmed() =>
             {
-                self.status(e);
+                let step = self.with_guard(|g| g.saved());
+                self.drive_guard(step, None)
             }
+            Picked::Paths(_) | Picked::Saved { .. } | Picked::Downloaded(_) => {
+                let step = self.with_guard(|g| g.retry_after_failure());
+                self.drive_guard(step, None)
+            }
+            Picked::Cancelled | Picked::Unavailable(_) | Picked::Contents(_) => {
+                let name = self.prompt_name();
+                let message = i18n::fmt(tl!("Saving {name} was cancelled, so it is still open and nothing was lost."), &[("name", &name)]);
+                self.prompt_again(message);
+                Ok(Value::Null)
+            }
+            Picked::Failed(error) => {
+                self.save_failed(&error);
+                Ok(Value::Null)
+            }
+        };
+        if let Err(e) = result
+            && !then_open
+        {
+            self.status(e);
         }
     }
 

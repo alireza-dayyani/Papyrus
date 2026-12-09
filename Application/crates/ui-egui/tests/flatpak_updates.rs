@@ -15,8 +15,8 @@ fn finish_args(manifest: &str) -> Vec<&str> {
 #[test]
 fn flatpak_manifest_finish_args_match_and_skip_builtin_updates() {
     let manifests = [
-        include_str!("../../../packaging/linux/flatpak/ai.storyteller.inkstone.bundle.yml"),
-        include_str!("../../../packaging/linux/flatpak/ai.storyteller.inkstone.yml"),
+        include_str!("../../../packaging/linux/flatpak/ai.storyteller.papyrus.bundle.yml"),
+        include_str!("../../../packaging/linux/flatpak/ai.storyteller.papyrus.yml"),
     ];
     let args = manifests.map(finish_args);
     assert_eq!(args[0], args[1], "source and release permissions must agree");

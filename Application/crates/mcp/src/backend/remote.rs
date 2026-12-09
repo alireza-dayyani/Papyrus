@@ -1,13 +1,14 @@
 //! The bridge to a running Inkstone app: a control-channel client over loopback TCP. Native only
 //! (the control channel and its client do not build for wasm32).
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 
 use craft::automation::args::{EnvNames, FlagNames};
-use craft::automation::client::{ConnectError, ControlClient};
-use craft::automation::security::client_token;
-use serde_json::Value;
+use craft::automation::client::{CALL_TIMEOUT, CONNECT_TIMEOUT, ConnectError, MAX_REPLY_BYTES};
+use craft::automation::security::{AUTH_METHOD, CHALLENGE_METHOD, ProofRole, client_token, generate_nonce, handshake_proof, proof_matches};
+use serde_json::{Value, json};
 
 use crate::backend::Backend;
 
@@ -21,6 +22,107 @@ struct Token {
 
 /// Looks up the control token for an address (`HOST:PORT`).
 type TokenFinder = Box<dyn Fn(&str) -> Result<Token, Connect> + Send>;
+
+fn fixed_token(value: String) -> TokenFinder {
+    Box::new(move |_| Ok(Token { value: value.clone(), from_file: false }))
+}
+
+/// One challenged connection to the app. The pinned shared client currently supports only the
+/// legacy token frame, so the bridge performs the app's challenge handshake before issuing calls.
+struct RemoteClient {
+    stream: TcpStream,
+    reader: BufReader<TcpStream>,
+    broken: bool,
+    next_id: u64,
+}
+
+impl RemoteClient {
+    fn connect(addr: SocketAddr, token: &str) -> Result<Self, ConnectError> {
+        let io = |e: std::io::Error| ConnectError::Transport(e.to_string());
+        let stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(io)?;
+        stream.set_read_timeout(Some(CALL_TIMEOUT)).map_err(io)?;
+        stream.set_write_timeout(Some(craft::automation::security::IO_TIMEOUT)).map_err(io)?;
+        let reader = BufReader::new(stream.try_clone().map_err(io)?);
+        let mut client = Self { stream, reader, broken: false, next_id: 2 };
+        if let Err(error) = client.challenge(token) {
+            client.close();
+            return Err(error);
+        }
+        Ok(client)
+    }
+
+    fn challenge(&mut self, token: &str) -> Result<(), ConnectError> {
+        let client_nonce = generate_nonce().map_err(|e| ConnectError::Refused(e.to_string()))?;
+        let challenge = self
+            .request(0, CHALLENGE_METHOD, json!({"clientNonce": client_nonce}))
+            .map_err(connect_error)?;
+        let server_nonce = challenge.get("serverNonce").and_then(Value::as_str).unwrap_or_default();
+        let server_proof = challenge.get("serverProof").and_then(Value::as_str).unwrap_or_default();
+        if !proof_matches(token, ProofRole::Server, &client_nonce, server_nonce, server_proof) {
+            return Err(ConnectError::Refused("the server did not prove it holds the token".into()));
+        }
+        let proof = handshake_proof(token, ProofRole::Client, &client_nonce, server_nonce).map_err(|e| ConnectError::Refused(e.to_string()))?;
+        self.request(1, AUTH_METHOD, json!({"proof": proof})).map_err(connect_error)?;
+        Ok(())
+    }
+
+    fn request(&mut self, id: u64, method: &str, params: Value) -> Result<Value, ClientFailure> {
+        writeln!(self.stream, "{}", json!({"id": id, "method": method, "params": params})).map_err(ClientFailure::Io)?;
+        self.stream.flush().map_err(ClientFailure::Io)?;
+        loop {
+            let mut line = String::new();
+            let size = (&mut self.reader).take(MAX_REPLY_BYTES + 1).read_line(&mut line).map_err(ClientFailure::Io)?;
+            if size == 0 {
+                return Err(ClientFailure::Io(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "connection closed")));
+            }
+            if size as u64 > MAX_REPLY_BYTES {
+                return Err(ClientFailure::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, "reply is too large")));
+            }
+            let reply: Value = serde_json::from_str(&line).map_err(|e| ClientFailure::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
+            if reply.get("id").is_some_and(|got| !got.is_null() && got != &json!(id)) {
+                continue;
+            }
+            if reply.get("ok").and_then(Value::as_bool) != Some(true) {
+                return Err(ClientFailure::Reply(reply.get("error").and_then(Value::as_str).unwrap_or("request refused").to_owned()));
+            }
+            return Ok(reply.get("result").cloned().unwrap_or(Value::Null));
+        }
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        let id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        match self.request(id, method, params) {
+            Ok(value) => Ok(value),
+            Err(ClientFailure::Io(e)) => {
+                self.close();
+                Err(e.to_string())
+            }
+            Err(ClientFailure::Reply(e)) => Err(e),
+        }
+    }
+
+    fn is_broken(&self) -> bool {
+        self.broken
+    }
+
+    fn close(&mut self) {
+        self.broken = true;
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+enum ClientFailure {
+    Io(std::io::Error),
+    Reply(String),
+}
+
+fn connect_error(error: ClientFailure) -> ConnectError {
+    match error {
+        ClientFailure::Io(e) => ConnectError::Transport(e.to_string()),
+        ClientFailure::Reply(e) => ConnectError::Refused(e),
+    }
+}
 
 /// The environment variable names of the control channel (`INKSTONE_CONTROL_TOKEN`, …).
 fn env_names() -> EnvNames {
@@ -130,7 +232,7 @@ enum Connect {
 /// A running Inkstone app, reached through its loopback control port.
 pub struct Remote {
     addr: String,
-    client: Option<ControlClient>,
+    client: Option<RemoteClient>,
     /// Whether a connection ever succeeded (`lazy` starts without one; the app may open later).
     connected: bool,
     /// The connection leads to the app's 127.0.0.1: the control token may be sent.
@@ -142,6 +244,12 @@ impl Remote {
     /// Connect to `addr` (`127.0.0.1:7981`), failing fast when nothing is listening.
     pub fn connect(addr: &str) -> std::io::Result<Self> {
         Self::connect_with(addr, Box::new(find_token))
+    }
+
+    /// Connect to the app named by its agent link, using the token from its connection file.
+    /// The token is fixed for this window; the framework re-reads the connection before each call.
+    pub fn window(addr: &str, token: String) -> std::io::Result<Self> {
+        Self::connect_with(addr, fixed_token(token))
     }
 
     fn connect_with(addr: &str, find_token: TokenFinder) -> std::io::Result<Self> {
@@ -201,11 +309,11 @@ impl Remote {
 
     /// Connect to `sa` and authenticate. A token read from the app's file that is refused may be
     /// stale (the app restarted with a new one), so it is read again once.
-    fn authenticate(&self, sa: SocketAddr) -> Result<ControlClient, Connect> {
+    fn authenticate(&self, sa: SocketAddr) -> Result<RemoteClient, Connect> {
         let mut refused_before = false;
         loop {
             let token = (self.find_token)(&self.addr)?;
-            match ControlClient::connect(sa, &token.value) {
+            match RemoteClient::connect(sa, &token.value) {
                 Ok(client) => return Ok(client),
                 Err(ConnectError::Refused(_)) if token.from_file && !refused_before => refused_before = true,
                 Err(ConnectError::Refused(e)) => return Err(Connect::Refused(e)),
@@ -299,6 +407,7 @@ impl Backend for Remote {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use craft::automation::security::{AuthStep, CHALLENGE_METHOD, ServerHandshake};
     use serde_json::json;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
@@ -317,16 +426,24 @@ mod tests {
     /// Writes a token file as the app does: readable by its owner alone (the control-key reader refuses
     /// a file that group or others can read).
     fn write_token_file(path: &std::path::Path, contents: impl AsRef<[u8]>) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            if path.exists() {
+                std::fs::remove_file(path).unwrap();
+            }
+            let owner = craft::platform::owner_only::current_user_sid().unwrap();
+            craft::platform::owner_only::create_private_file(path, &owner, contents.as_ref()).unwrap();
+        }
+        #[cfg(not(windows))]
         std::fs::write(path, contents).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
         }
-    }
-
-    fn fixed_token(t: String) -> TokenFinder {
-        Box::new(move |_| Ok(Token { value: t.clone(), from_file: false }))
     }
 
     #[test]
@@ -402,44 +519,46 @@ mod tests {
     /// A stand-in for the app on 127.0.0.1.
     struct Fake {
         port: u16,
-        /// Every request line except `auth`.
+        /// Every authenticated request line.
         seen: Receiver<Value>,
-        /// The token of every `auth` frame.
-        tokens: Receiver<String>,
+        /// The challenge and proof requests; the token must never cross the wire.
+        frames: Receiver<Value>,
     }
 
-    /// An `auth` frame is accepted when `accept(token)`; refused, the connection closes. Every
-    /// other request line gets `answer(request)`: a reply and whether to close the connection
-    /// after it, or `None` to close it without a reply (the app quit).
+    /// A challenge-authenticated stand-in for the app. Every authenticated request gets
+    /// `answer(request)`: a reply and whether to close the connection after it, or `None` to
+    /// close it without a reply (the app quit).
     fn fake_app(
-        accept: impl Fn(&str) -> bool + Send + Sync + 'static,
+        expected_tokens: Vec<String>,
         answer: impl Fn(&Value) -> Option<(Value, bool)> + Send + Sync + 'static,
     ) -> Fake {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let (seen_tx, seen) = channel();
-        let (token_tx, tokens) = channel();
-        let (accept, answer) = (Arc::new(accept), Arc::new(answer));
+        let (frame_tx, frames) = channel();
+        let (expected_tokens, answer) = (Arc::new(expected_tokens), Arc::new(answer));
+        let connections = AtomicUsize::new(0);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (seen_tx, token_tx, accept, answer) = (seen_tx.clone(), token_tx.clone(), accept.clone(), answer.clone());
+                let index = connections.fetch_add(1, Ordering::SeqCst);
+                let expected_token = expected_tokens.get(index).or_else(|| expected_tokens.last()).cloned().unwrap_or_default();
+                let (seen_tx, frame_tx, answer) = (seen_tx.clone(), frame_tx.clone(), answer.clone());
                 std::thread::spawn(move || {
                     let mut out = stream.try_clone().unwrap();
+                    let mut handshake = ServerHandshake::new();
+                    let mut authenticated = false;
                     for line in BufReader::new(stream).lines() {
-                        let Ok(req) = serde_json::from_str::<Value>(&line.unwrap_or_default()) else { return };
-                        let (mut reply, close) = if req["method"] == "auth" {
-                            let token = req["params"]["token"].as_str().unwrap_or("").to_string();
-                            let ok = accept(&token);
-                            let _ = token_tx.send(token);
-                            if ok {
-                                (json!({"ok": true, "result": {"authenticated": true}}), false)
-                            } else {
-                                (json!({"ok": false, "error": "authentication required"}), true)
-                            }
-                        } else {
+                        let Ok(line) = line else { return };
+                        let Ok(req) = serde_json::from_str::<Value>(&line) else { return };
+                        let (mut reply, close) = if authenticated {
                             let _ = seen_tx.send(req.clone());
                             let Some(r) = answer(&req) else { return };
                             r
+                        } else {
+                            let _ = frame_tx.send(req.clone());
+                            let (reply, step) = handshake.reply(&line, &expected_token);
+                            authenticated = step == AuthStep::Authenticated;
+                            (reply, step == AuthStep::Rejected)
                         };
                         reply["id"] = req["id"].clone();
                         if writeln!(out, "{reply}").is_err() || close {
@@ -449,7 +568,7 @@ mod tests {
                 });
             }
         });
-        Fake { port, seen, tokens }
+        Fake { port, seen, frames }
     }
 
     fn ok(result: i64) -> Option<(Value, bool)> {
@@ -457,13 +576,19 @@ mod tests {
     }
 
     #[test]
-    fn sends_the_token_to_loopback() {
-        let app = fake_app(|_| true, |_| ok(7));
+    fn proves_the_token_to_loopback_without_sending_it() {
+        let token = tok('1');
+        let app = fake_app(vec![token.clone()], |_| ok(7));
         for host in ["127.0.0.1", "localhost"] {
-            let mut r = Remote::connect_with(&format!("{host}:{}", app.port), fixed_token(tok('1'))).unwrap();
+            let mut r = Remote::connect_with(&format!("{host}:{}", app.port), fixed_token(token.clone())).unwrap();
             assert!(r.key_warning().is_none(), "{host}");
             assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(7));
-            assert_eq!(app.tokens.recv_timeout(WAIT).unwrap(), tok('1'), "{host}");
+            let challenge = app.frames.recv_timeout(WAIT).unwrap();
+            let proof = app.frames.recv_timeout(WAIT).unwrap();
+            assert_eq!(challenge["method"], CHALLENGE_METHOD, "{host}: {challenge}");
+            assert_eq!(proof["method"], "auth", "{host}: {proof}");
+            assert!(proof["params"].get("token").is_none());
+            assert!(!proof.to_string().contains(&token));
         }
     }
 
@@ -481,12 +606,12 @@ mod tests {
         assert!(e.contains("not reachable") && e.contains("will retry"), "{e}");
         assert!(r.describe().contains("will connect to"));
         // The app opens later and writes its token file: the next call connects and answers.
-        let app = fake_app(|_| true, |_| ok(7));
+        let app = fake_app(vec![tok('1')], |_| ok(7));
         write_token_file(&inkstone_control_key::key_path(&dir, app.port), tok('1'));
         r.addr = format!("127.0.0.1:{}", app.port);
         assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(7));
         assert!(r.key_warning().is_none());
-        assert_eq!(app.tokens.recv_timeout(WAIT).unwrap(), tok('1'));
+        assert_eq!(app.frames.try_iter().count(), 2);
         assert!(r.describe().contains("connected to"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -494,14 +619,15 @@ mod tests {
     #[test]
     fn reads_the_token_again_on_a_new_connection() {
         // The app restarted with a new token: the old one is refused, the file is read again.
-        let app = fake_app(|t| t == tok('b'), |_| ok(1));
+        let app = fake_app(vec![tok('b')], |_| ok(1));
         let reads = Arc::new(AtomicUsize::new(0));
         let n = reads.clone();
         let finder: TokenFinder =
             Box::new(move |_| Ok(Token { value: if n.fetch_add(1, Ordering::SeqCst) == 0 { tok('a') } else { tok('b') }, from_file: true }));
         let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), finder).unwrap();
-        assert_eq!(app.tokens.recv_timeout(WAIT).unwrap(), tok('a'));
-        assert_eq!(app.tokens.recv_timeout(WAIT).unwrap(), tok('b'));
+        let frames: Vec<Value> = app.frames.try_iter().collect();
+        assert_eq!(frames.iter().filter(|frame| frame["method"] == CHALLENGE_METHOD).count(), 2);
+        assert!(frames.iter().all(|frame| !frame.to_string().contains(&tok('a')) && !frame.to_string().contains(&tok('b'))));
         assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(1));
         // The new token is kept for the next requests on the same connection.
         assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(1));
@@ -511,15 +637,15 @@ mod tests {
         // read again.
         let calls = Arc::new(AtomicUsize::new(0));
         let c = calls.clone();
-        let app = fake_app(|_| true, move |_| if c.fetch_add(1, Ordering::SeqCst) == 1 { None } else { ok(1) });
+        let app = fake_app(vec![tok('a'), tok('b')], move |_| if c.fetch_add(1, Ordering::SeqCst) == 1 { None } else { ok(1) });
         let reads = Arc::new(AtomicUsize::new(0));
         let n = reads.clone();
         let finder: TokenFinder = Box::new(move |_| Ok(Token { value: tok(['a', 'b', 'c'][n.fetch_add(1, Ordering::SeqCst) % 3]), from_file: true }));
         let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), finder).unwrap();
         r.call("document.inspect", json!({})).unwrap();
         assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(1));
-        let tokens: Vec<String> = app.tokens.try_iter().collect();
-        assert_eq!(tokens, vec![tok('a'), tok('b')]);
+        let frames: Vec<Value> = app.frames.try_iter().collect();
+        assert_eq!(frames.iter().filter(|frame| frame["method"] == "auth").count(), 2);
     }
 
     #[test]
@@ -535,7 +661,7 @@ mod tests {
     #[test]
     fn a_mutation_with_a_lost_reply_is_not_sent_again() {
         // The app runs the request, then the connection drops without a reply.
-        let app = fake_app(|_| true, |_| None);
+        let app = fake_app(vec![tok('1')], |_| None);
         let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), fixed_token(tok('1'))).unwrap();
         let e = r.call("engine.execute", json!({"command": "text.insert", "params": {"text": "x"}})).unwrap_err();
         assert!(e.contains("outcome unknown"), "{e}");
@@ -547,7 +673,7 @@ mod tests {
     #[test]
     fn a_read_with_a_lost_reply_is_sent_again() {
         let n = Arc::new(AtomicUsize::new(0));
-        let app = fake_app(|_| true, move |_| if n.fetch_add(1, Ordering::SeqCst) == 0 { None } else { ok(3) });
+        let app = fake_app(vec![tok('1')], move |_| if n.fetch_add(1, Ordering::SeqCst) == 0 { None } else { ok(3) });
         let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), fixed_token(tok('1'))).unwrap();
         assert_eq!(r.call("document.inspect", json!({})).unwrap(), json!(3));
         assert_eq!(app.seen.try_iter().count(), 2);
@@ -559,7 +685,7 @@ mod tests {
             for path in [json!("out.png"), json!(""), Value::Null] {
                 let count = Arc::new(AtomicUsize::new(0));
                 let n = count.clone();
-                let app = fake_app(|_| true, move |_| if n.fetch_add(1, Ordering::SeqCst) == 0 { None } else { ok(3) });
+                let app = fake_app(vec![tok('1')], move |_| if n.fetch_add(1, Ordering::SeqCst) == 0 { None } else { ok(3) });
                 let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), fixed_token(tok('1'))).unwrap();
                 let result = r.call(method, json!({"path": path}));
                 if path.is_string() {
@@ -577,7 +703,7 @@ mod tests {
 
     #[test]
     fn a_mutation_not_sent_goes_out_on_a_new_connection() {
-        let app = fake_app(|_| true, |_| ok(1));
+        let app = fake_app(vec![tok('1')], |_| ok(1));
         let mut r = Remote::connect_with(&format!("127.0.0.1:{}", app.port), fixed_token(tok('1'))).unwrap();
         r.client = None;
         assert_eq!(r.call("engine.execute", json!({"command": "file.new"})).unwrap(), json!(1));

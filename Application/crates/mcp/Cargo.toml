@@ -20,4 +20,5 @@ log = { workspace = true }
 # lookup, which do not build for wasm32.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 inkstone-control-key = { workspace = true }
-craft = { workspace = true, features = ["automation"] }
+craft = { workspace = true, features = ["automation-agents", "control-agents", "platform", "settings"] }
+serde = { workspace = true }

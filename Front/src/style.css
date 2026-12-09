@@ -788,6 +788,13 @@ label {
   gap: 12px;
   margin-top: 27px;
 }
+html.editor-open,
+html.editor-open body,
+html.editor-open #app {
+  height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+}
 .editor-layout {
   height: 100dvh;
   display: flex;

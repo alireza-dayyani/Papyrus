@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "./api";
 import { locale, t, errorMessage } from "./i18n";
 import LanguagePicker from "./LanguagePicker.vue";
-import { EDITOR_IFRAME_SANDBOX } from "./editorEmbed.js";
+import { EDITOR_IFRAME_SANDBOX, editorLetterUrl } from "./editorEmbed.js";
 const props = defineProps({ letter: { type: Object, required: true } });
 const emit = defineEmits(["close"]);
 const item = ref({ ...props.letter }),
@@ -18,9 +18,11 @@ const status = ref(t("openingDocument")),
 const sourceVersion = ref(item.value.version);
 // Changing the shell language must never reload a frame containing unsaved edits.
 const sourceLocale = locale.value;
-const source = computed(
-  () =>
-    `/editor/index.html?letter=${item.value.id}&version=${sourceVersion.value}&lang=${sourceLocale}`,
+const source = computed(() =>
+  editorLetterUrl(item.value, {
+    version: sourceVersion.value,
+    lang: sourceLocale,
+  }),
 );
 const st = (key) => t("studio." + key);
 watch(locale, () => {

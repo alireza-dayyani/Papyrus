@@ -58,6 +58,7 @@ fn script() -> Vec<Step> {
         ("batch", json!({"commands": [{"command": "no.such"}, {"command": "caret.docEnd"}], "keepGoing": true})),
         ("insert_table", json!({"values": [["a", 1], ["b", 2]], "header": true})),
         ("list_commands", json!({"query": "bold"})),
+        ("agent_folders", json!({})),
         ("list_documents", json!({})),
         ("get_text", json!({})),
         ("inspect_document", json!({})),
@@ -389,6 +390,7 @@ fn every_documented_call_passes_the_argument_check() {
     let defs = defs.as_array().unwrap();
     for (name, args) in [
         ("list_commands", json!({"query": "x"})),
+        ("agent_folders", json!({})),
         ("execute", json!({"command": "insert.table", "params": {"rows": 3, "cols": 4}, "doc": 3})),
         ("insert_table", json!({"values": [["Month", "Cases"], ["January", 12]], "header": true, "style": "TableGrid", "doc": 1})),
         ("batch", json!({"commands": [{"command": "a"}], "keepGoing": true, "doc": 0})),
@@ -410,7 +412,7 @@ fn every_documented_call_passes_the_argument_check() {
         assert_eq!(check_arguments(defs, name, &args), Ok(()), "{name}");
     }
     // Every tool is covered above.
-    assert_eq!(defs.len(), 18);
+    assert_eq!(defs.len(), 19);
 }
 
 /// Hostile and random input never panics or breaks the stream: every reply is one JSON line.

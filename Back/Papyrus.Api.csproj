@@ -21,15 +21,23 @@
   <Target Name="BuildEditorHostBridge" BeforeTargets="Build" Condition="'$(SkipEditorBuild)' != 'true'">
     <Exec Command="npm run editor-host:build" WorkingDirectory="$(MSBuildProjectDirectory)/../Front" />
   </Target>
-  <Target Name="BuildWasmEditor" BeforeTargets="Build" Condition="'$(BuildWasmEditor)' == 'true'">
+  <Target Name="BuildWasmEditor" BeforeTargets="Build" Condition="'$(BuildWasmEditor)' == 'true' or ('$(Configuration)' == 'Debug' and '$(SkipRustBuild)' != 'true' and !Exists('$(MSBuildProjectDirectory)/../Front/public/editor/index.html'))">
     <Exec Command="npm run editor:build" WorkingDirectory="$(MSBuildProjectDirectory)/../Front" />
   </Target>
-  <Target Name="BuildRustConverter" BeforeTargets="Build" Condition="'$(SkipRustBuild)' != 'true'">
+  <!-- Inputs are the converter's source tree only: `cargo build` is a ~20s no-op freshness scan,
+       so MSBuild skips it entirely while nothing under Application's build inputs changed. The
+       inkstone-web/inkstone app sources are not inkstone-cli dependencies and stay out. -->
+  <ItemGroup>
+    <RustBuildInputs Include="$(MSBuildProjectDirectory)/../Application/Cargo.*;$(MSBuildProjectDirectory)/../Application/rust-toolchain*;$(MSBuildProjectDirectory)/../Application/.cargo/**/*;$(MSBuildProjectDirectory)/../Application/crates/**/*;$(MSBuildProjectDirectory)/../Application/apps/inkstone-cli/**/*" />
+  </ItemGroup>
+  <Target Name="BuildRustConverter" BeforeTargets="Build" Condition="'$(SkipRustBuild)' != 'true'" Inputs="@(RustBuildInputs)" Outputs="$(RustBuiltPath)">
     <Exec Command="cargo build --locked -p $(RustCrate) $(RustBuildArguments)" WorkingDirectory="$(MSBuildProjectDirectory)/../Application" />
+  </Target>
+  <Target Name="DeployRustConverter" BeforeTargets="Build" DependsOnTargets="BuildRustConverter" Condition="'$(SkipRustBuild)' != 'true'">
     <MakeDir Directories="$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)" />
     <Copy SourceFiles="$(RustBuiltPath)" DestinationFiles="$(RustDeployPath)" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="PublishRustConverter" AfterTargets="Publish">
+  <Target Name="PublishRustConverter" AfterTargets="Publish" Condition="'$(SkipRustBuild)' != 'true'">
     <Error Condition="!Exists('$(RustBuiltPath)')" Text="The $(RustProfileDirectory) Rust converter is missing. Build the converter for the deployment platform before publishing." />
     <Copy SourceFiles="$(RustBuiltPath)" DestinationFiles="$(PublishDir)$(RustExecutableName)" />
   </Target>

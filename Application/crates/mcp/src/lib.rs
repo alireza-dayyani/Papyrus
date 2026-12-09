@@ -6,6 +6,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod backend;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod live;
 pub mod server;
 pub mod tools;
 
@@ -110,6 +112,15 @@ impl Backend for Headless {
     }
     fn describe(&self) -> String {
         "headless session (no window)".into()
+    }
+
+    fn agent_folders(&mut self) -> Result<Value, String> {
+        let path = |root: Option<&std::path::Path>| root.map(|p| p.to_string_lossy().into_owned());
+        let roots = self.roots.as_deref();
+        Ok(json!({
+            "read_folder": path(roots.and_then(|r| r.read_root())),
+            "write_folder": path(roots.and_then(|r| r.write_root())),
+        }))
     }
 }
 

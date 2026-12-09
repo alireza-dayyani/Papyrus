@@ -73,6 +73,13 @@ pub fn tool_definitions() -> Value {
             true
         ),
         tool(
+            "agent_folders",
+            "Agent folders",
+            "Where this backend opens and saves files for automation. `null` means that direction has no folder.",
+            obj(json!({}), &[]),
+            true
+        ),
+        tool(
             "execute",
             "Run a command",
             "Run one command by id with params, e.g. {command:\"format.bold\"} or {command:\"insert.table\", params:{rows:3, cols:4}}. To insert a table that is already filled, use `insert_table`. Commands work on the active document, or on the open document `doc` names. file.new and file.open open another document beside the open ones and make it active; view.switchWindows {id} makes another one active and file.closeDocument {id, force?} closes one.",
@@ -235,6 +242,7 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
     let st = |k: &str| a.get(k).and_then(Value::as_str);
     let doc = a.get("doc").filter(|d| !d.is_null());
     match name {
+        "agent_folders" => wrap(b.agent_folders()),
         "list_commands" => {
             let q = st("query").unwrap_or("").to_lowercase();
             match b.call("engine.commands", json!({})) {

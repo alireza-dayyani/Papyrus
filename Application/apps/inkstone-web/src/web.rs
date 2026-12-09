@@ -126,6 +126,7 @@ pub fn start() {
 
                     // In host mode the parent sends the document to edit; no sample meanwhile.
                     let sample = app_bridge.is_none() && query().contains("sample");
+                    let had_saved_document = saved_document.is_some();
                     let doc = saved_document.unwrap_or_else(|| {
                         if sample { inkstone_engine::sample::sample_document() } else { inkstone_engine::blank_document(&region) }
                     });
@@ -156,7 +157,7 @@ pub fn start() {
                         app.session.set_document(doc);
                     }
                     // No document to show: start on File › Home, as the desktop app does (#766).
-                    if saved_document.is_none() && !sample {
+                    if !had_saved_document && !sample {
                         app.start_screen();
                     }
                     // The host's name for the user signs this visit's work, but isn't stored as the
@@ -357,12 +358,12 @@ fn services(
         store_font: Some(Box::new(font_store::store)),
         forget_font: Some(Box::new(font_store::forget)),
         load_system_fonts: Some(Box::new(move || {
-            load_system_fonts(font_ctx, font_messages.clone());
+            load_system_fonts(font_ctx.clone(), font_messages.clone());
         })),
         cloud_save: cloud_saves.as_ref().map(|saves| {
             let saves = saves.clone();
             let ctx = cloud_ctx.clone();
-            Box::new(move |bytes, generation, title| crate::cloud::save(bytes, generation, title, &saves, &ctx)) as _
+            Box::new(move |bytes: &[u8], generation: u64, title: &str| crate::cloud::save(bytes, generation, title, &saves, &ctx)) as _
         }),
         async_saves: cloud_saves,
         ..Default::default()
@@ -474,7 +475,7 @@ fn guard_unload(dirty: Rc<Cell<bool>>, files: Arc<BrowserFiles>) -> Result<(), S
     let window = web_sys::window().ok_or("no window")?;
     let on_unload = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::BeforeUnloadEvent)>::new(move |e: web_sys::BeforeUnloadEvent| {
         // A save still in the browser's picker hasn't written anything yet.
-        if dirty.get() || files.pick_pending() {
+        if dirty.get() || files.pending_pick().is_some() {
             e.prevent_default();
             // Older browsers ask only when `returnValue` is set.
             e.set_return_value("unsaved changes");

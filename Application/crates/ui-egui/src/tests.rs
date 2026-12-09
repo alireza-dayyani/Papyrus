@@ -2021,11 +2021,11 @@ fn title_and_account_buttons_work() {
         (Role::Button, "Undo History"),
         (Role::Button, "Customize Quick Access Toolbar"),
         (Role::Button, "Document1 \u{2014} Not saved"),
-        (Role::Button, "Discord"),
         (Role::Button, "Papyrus User"),
     ] {
         assert!(h.query_by_role_and_label(role, label).is_some(), "title bar missing {role:?} {label:?}");
     }
+    assert!(h.query_by_role_and_label(Role::Button, "Discord").is_none(), "the title bar has no Discord button");
     assert!(h.query_by_label("Search commands and help").is_some(), "title bar missing Search commands and help");
 
     h.get_by_role_and_label(Role::Button, "Document1 \u{2014} Not saved").click();
@@ -2206,10 +2206,11 @@ fn the_default_app_button_shows_only_with_the_hosts_hook() {
         a.run("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
         let mut h = crate::test_harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(|_| a);
         h.run_steps(4);
-        assert!(h.query_by_label("Show the community button in the title bar").is_some(), "hook {hook}: the Options page rendered");
+        assert!(h.query_by_label("Show the community button in the title bar").is_none(), "the removed community setting is absent");
         // The row carries the label too (macOS shows it, with Finder's steps instead of a button): ask for the button.
         let button = h.query_all_by_role_and_label(egui::accesskit::Role::Button, LABEL).next().is_some();
-        assert_eq!(button, hook, "hook {hook}: the button");        if hook {
+        assert_eq!(button, hook, "hook {hook}: the button");
+        if hook {
             // The button itself, not the row that carries its label.
             h.get_by_role_and_label(egui::accesskit::Role::Button, LABEL).click();
             h.run_steps(2);
@@ -2708,6 +2709,15 @@ fn web_picker_app() -> (WordApp, WebSaves) {
     a.run("text.insert", json!({"text": UNSAVED})).unwrap();
     assert!(a.session.dirty);
     (a, WebSaves(files))
+}
+
+/// A hosted account save finishes through `AsyncSaves`, rather than the browser's file picker.
+fn hosted_save_app() -> (WordApp, async_saves::AsyncSaves, std::rc::Rc<std::cell::Cell<u64>>) {
+    let mut app = app();
+    app.run("text.insert", json!({"text": UNSAVED})).unwrap();
+    let saves = async_saves::AsyncSaves::default();
+    app.services.async_saves = Some(saves.clone());
+    (app, saves, std::rc::Rc::new(std::cell::Cell::new(0)))
 }
 
 /// How a scripted browser save ended.
@@ -3245,13 +3255,14 @@ fn web_save_keeps_the_opened_word_format() {
     doc.passthrough.insert("word/vbaData.xml".into(), std::sync::Arc::new(b"<wne:vbaSuppData/>".to_vec()));
     // The docx reader's list of parts the project relates to (inkstone_docx VBA_RELATED).
     let related = "http://schemas.microsoft.com/office/2006/relationships/wordVbaData\tword/vbaData.xml\tapplication/vnd.ms-word.vbaData+xml\n";
-    doc.passthrough.insert("inkstone:vbaProject.related".into(), std::sync::Arc::new(related.as_bytes().to_vec()));
+    doc.passthrough.insert("wordcraft:vbaProject.related".into(), std::sync::Arc::new(related.as_bytes().to_vec()));
     let files = Arc::new(ScriptedFiles::new().in_browser().saving_suggested());
     let mut a = app_over(Session::new(doc), files.clone());
     let last_save = || saved(&files).pop().map(|(request, bytes)| (request.file_name.unwrap_or_default(), bytes)).unwrap();
     // A browser save goes back under the opened file's own name (S-L159: the host's files service,
     // not the app, says whether the page holds it); a Word 97-2003 file is the one that can't be
-    // written back (`host_save_of_a_legacy_word_file_writes_a_docx`).    for (opened, expect) in
+    // written back (`host_save_of_a_legacy_word_file_writes_a_docx`).
+    for (opened, expect) in
         [("m.docm", "m.docm"), ("t.DOTM", "t.DOTM"), ("t.dotx", "t.dotx"), ("notes.odt", "notes.odt"), ("readme.txt", "readme.txt")]
     {
         a.session.path = Some(opened.into());
@@ -4356,7 +4367,7 @@ fn touchpad_and_mouse_scroll_speed_scaling_and_preferences() {
 
 #[test]
 fn hosted_save_preserves_the_native_model_and_requires_server_acknowledgement() {
-    let (mut app, saves, ticket) = web_picker_app();
+    let (mut app, saves, ticket) = hosted_save_app();
     let captured = std::rc::Rc::new(std::cell::RefCell::new(Vec::<u8>::new()));
     let capture = captured.clone();
     let host_saves = saves.clone();
@@ -4375,13 +4386,13 @@ fn hosted_save_preserves_the_native_model_and_requires_server_acknowledgement() 
     assert!(app.save_unconfirmed());
     assert!(app.execute("file.save", json!({})).is_err(), "duplicate in-flight saves are refused");
     saves.finish(ticket.get(), async_saves::SaveOutcome::Failed("connection lost".into()));
-    app.settle_async_saves();
+    app.settle_saves();
     assert!(app.session.dirty, "a rejected save never loses the unsaved flag");
     assert!(body_text(&app).contains(UNSAVED));
     app.execute("file.save", json!({})).unwrap();
     app.execute("text.insert", json!({"text": "edit while saving"})).unwrap();
     saves.finish(ticket.get(), async_saves::SaveOutcome::Saved);
-    app.settle_async_saves();
+    app.settle_saves();
     assert!(app.session.dirty, "later edits remain unsaved after acknowledgement of an older revision");
     assert!(!app.save_unconfirmed());
 }
@@ -4389,7 +4400,10 @@ fn hosted_save_preserves_the_native_model_and_requires_server_acknowledgement() 
 #[test]
 fn hosted_save_changes_waits_for_server_before_closing_a_document() {
     for accepted in [false, true] {
-        let (mut app, saves, ticket) = web_picker_app();
+        let (mut app, saves, ticket) = hosted_save_app();
+        // A hosted document is already a file in the cloud, so its Save Changes path should
+        // exercise the account save hook instead of the native Save As dialog.
+        app.session.path = Some(std::path::PathBuf::from("hosted.docx"));
         let host_saves = saves.clone();
         let host_ticket = ticket.clone();
         app.services.cloud_save = Some(Box::new(move |_, _, _| {
@@ -4398,19 +4412,19 @@ fn hosted_save_changes_waits_for_server_before_closing_a_document() {
         }));
         let original = app.session.document_id();
         app.run("file.close", json!({})).unwrap();
-        assert!(matches!(app.dialog, Some(dialogs::Dialog::SaveChanges { .. })));
+        assert!(app.closing.as_ref().is_some_and(|closing| closing.prompt.is_some()));
         let result = app.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
         assert_eq!(result["pending"], "save");
         assert_eq!(app.session.document_id(), original);
         let outcome = if accepted { async_saves::SaveOutcome::Saved } else { async_saves::SaveOutcome::Failed("server refused".into()) };
         saves.finish(ticket.get(), outcome);
-        app.settle_async_saves();
+        app.settle_saves();
         if accepted {
             assert!(!app.has_document());
         } else {
             assert_eq!(app.session.document_id(), original);
             assert!(app.session.dirty);
-            assert!(matches!(app.dialog, Some(dialogs::Dialog::SaveChanges { .. })));
+            assert!(app.closing.as_ref().is_some_and(|closing| closing.prompt.is_some()));
         }
     }
 }

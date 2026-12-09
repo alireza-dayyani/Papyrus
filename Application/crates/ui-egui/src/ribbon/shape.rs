@@ -115,7 +115,7 @@ pub(super) fn shape_format(row: &mut RibbonRow<'_>, app: &mut WordApp) {
             });
         });
     }
-    row.group(RibbonGroup::new("shape.wordart", tl!("Decorative Text Styles"), IconId::new("papyrus.more").into()), |ui| {
+    row.group(RibbonGroup::new("shape.wordart", tl!("Decorative Text Styles"), crate::icons::id("more").into()), |ui| {
         let styles =
             Button::new(tl!("Styles")).icon(crate::icons::spec("wordArt")).tooltip(tl!("Decorative Text Styles")).arrangement(Arrangement::Stacked);
         menu_button(ui, styles, tl!("Decorative Text Styles"), None, |ui, cx| super::galleries::wordart(ui, cx, app, "wordArt.style"));

@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useLibrary } from "./useLibrary";
-import { errorMessage } from "../i18n";
+import { errorMessage, t } from "../i18n";
 import { useWorkspaceSession } from "./useWorkspaceSession";
 import { useWorkspaceEditor } from "./useWorkspaceEditor";
 import { useWorkspaceChrome } from "./useWorkspaceChrome";
@@ -39,14 +39,21 @@ export function useWorkspaceApp() {
   const transfers = useWorkspaceTransfers({
     error,
     refresh,
-    openDocument: (document) => editor.open(document),
+    openDocument: (document, options) => editor.open(document, options),
   });
+
+  function openLetterEditor(letter, options) {
+    chrome.openLetterEditor(letter, {
+      onPopupBlocked: () => (error.value = t("editorPopupBlocked")),
+      ...options,
+    });
+  }
 
   const routing = useWorkspaceRouting({
     error,
     user: session.user,
-    openDocument: (document) => editor.open(document),
-    openLetterEditor: chrome.openLetterEditor,
+    openDocument: (document) => editor.open(document, { launchTab: false }),
+    openLetterEditor,
     showStudio: chrome.showStudio,
     showAdministration: chrome.showAdministration,
     adminView: chrome.adminView,
@@ -61,9 +68,7 @@ export function useWorkspaceApp() {
   }
 
   const visible = computed(() => documents.value);
-  const greeting = computed(() =>
-    chrome.greeting(session.user.value?.email),
-  );
+  const greeting = computed(() => chrome.greeting(session.user.value?.email));
 
   function showDocuments(trash = false) {
     chrome.showDocuments(trash);
@@ -76,10 +81,10 @@ export function useWorkspaceApp() {
     chrome.studioPanel.value?.resumeLetter(letter);
   }
 
-  async function openStudioDocument(document) {
+  async function openStudioDocument(document, options) {
     chrome.studioView.value = "";
     await refresh();
-    editor.open(document);
+    editor.open(document, options);
   }
 
   async function syncSession() {
@@ -130,7 +135,7 @@ export function useWorkspaceApp() {
   function submitDialog() {
     return editor.submitDialog({
       documentTemplates: documentTemplates.value,
-      onCreated: (document) => editor.open(document),
+      onCreated: (document, options) => editor.open(document, options),
     });
   }
 
@@ -207,7 +212,7 @@ export function useWorkspaceApp() {
     studioNavigated: chrome.studioNavigated,
     refresh,
     showDocuments,
-    openLetterEditor: chrome.openLetterEditor,
+    openLetterEditor,
     closeLetterEditor,
     recoverDocument: transfers.recoverDocument,
     showStudio: chrome.showStudio,

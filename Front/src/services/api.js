@@ -61,7 +61,7 @@ export async function previewPdf(path, options = {}) {
   const preview =
     options.targetWindow ??
     (typeof window !== "undefined"
-      ? window.open("about:blank", "_blank", "noopener,noreferrer")
+      ? window.open("about:blank", "_blank")
       : null);
   if (!preview) {
     const error = new Error("Allow pop-ups for this site to preview PDFs.");

@@ -1,7 +1,5 @@
-//! Shared rule 18 (#7124): `inkstone-cli mcp` refuses to start without both
-//! `--automation-read-root` and `--automation-write-root`, refuses `--connect` while the desktop
-//! app doesn't confine its control channel (#3695, #5819), and with both roots refuses files
-//! outside them, through the real binary.
+//! `inkstone-cli mcp` refuses partial folder overrides, discovers only a consented app window,
+//! and confines headless file access to the supplied roots, through the real binary.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -100,11 +98,11 @@ fn mcp_refuses_to_start_without_both_roots() {
 }
 
 #[test]
-fn mcp_connect_is_refused_until_the_app_confines_its_control_channel() {
+fn mcp_connect_flag_is_rejected_because_window_discovery_is_automatic() {
     let folders = Folders::new("connect");
     let base = folders.0.clone();
     let (read, write) = (s(&base.join("in")), s(&base.join("out")));
-    let why = ["--connect", "#3695", "#5819"];
+    let why = ["--connect", "no longer needed"];
     refused_at_start(&["--connect".into(), "127.0.0.1:9".into()], &why);
     refused_at_start(
         &["--connect".into(), "127.0.0.1:9".into(), "--automation-read-root".into(), read, "--automation-write-root".into(), write],

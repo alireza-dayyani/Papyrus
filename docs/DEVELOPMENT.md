@@ -33,14 +33,22 @@ Editor bridge code (`editor-host`, `papyrus:` protocol) must preserve origin che
 ### Running the stack
 
 - **`dotnet run --project Back/Papyrus.Api.csproj`** (Development): builds `editor-host`, starts the Rust converter, launches **Vite** on `http://127.0.0.1:5173/`, and opens the browser. The UI proxies `/api` to `http://localhost:5080`.
-- **WASM editor bundle:** `npm run editor:build --prefix Front` (Trunk → `Front/public/editor/`). Required once before document tabs work. Optional on every API build: `dotnet build -p:BuildWasmEditor=true`.
+- **WASM editor bundle:** `npm run editor:build --prefix Front` (Trunk → `Front/public/editor/`, gitignored). Required once before document tabs work; **re-run after changes under `Application/crates/ui-egui/`** (title bar, ribbon, hosted save). `predev` runs `scripts/verify-editor.mjs`, which warns when the bundle is older than `title_bar.rs`. Optional on every API build: `dotnet build -p:BuildWasmEditor=true` (also builds when `public/editor/index.html` is missing in Debug).
+- **Hosted chrome:** In the Vue shell, the iframe uses `papyrusHost` (not a second document title). Inkstone omits the centre title-bar caption when cloud/hosted save is active so Persian titles render only in `.editor-header`.
 
-### DOCX open path (library → editor tab)
+### Opening documents (library → editor tab)
 
-1. Upload or create → `useWorkspaceTransfers` / `useWorkspaceEditor.submitDialog` → `POST /api/documents/upload` or `POST /api/documents/`.
-2. `useWorkspaceEditor.open` → `openEditorTab(/editor/index.html?id=…)` (fallback iframe if pop-ups blocked).
-3. Editor tab: `editor-host.js` → `GET /api/account/me`, `GET /api/documents/{id}/snapshot` → WASM `papyrus-web` shell (Rust `cloud::load`).
-4. Saves: WASM → `papyrusHost.save` → `PUT /api/documents/{id}/content`; library tab hears `papyrus:saved` on `window.opener`.
+| URL | Role |
+| --- | --- |
+| `/#/documents/{id}` | Vue **shell** (`DocumentEditorView`: back, save, download, language). Open this from the library via `openShellInNewTab` / `reserveEditorTab`. |
+| `/editor/index.html?id=…` | WASM **engine** iframe only; built by `editorDocumentUrl()` inside the shell. Do not `window.open` this URL from the library. |
+| `/#/letters/{id}/edit?version=…` | Letter shell (`LetterEditor`); iframe uses `editorLetterUrl()`. |
+
+Flow:
+
+1. Upload, create, or open → `useWorkspaceTransfers` / `useWorkspaceEditor` / `openShellInNewTab` → new tab with the shell hash (or embed in-place if pop-ups are blocked).
+2. Shell loads → iframe `src` = `/editor/index.html?…` → `editor-host.js` → `GET /api/documents/{id}/snapshot` → Rust WASM loads the model.
+3. Saves: WASM → host bridge → `PUT /api/documents/{id}/content`. Async creates/uploads reserve a tab during the click gesture so the browser allows navigation after `POST`.
 
 ## Engine (`Application/`)
 

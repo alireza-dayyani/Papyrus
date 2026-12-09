@@ -114,6 +114,8 @@ export const messages = {
     uploadType: "This file format is not supported.",
     error: "Something went wrong. Please try again.",
     previewBlocked: "Allow pop-ups for this site to preview PDFs in a new tab.",
+    editorPopupBlocked:
+      "Pop-ups are blocked, so the editor opened here instead. Allow pop-ups for this site to open documents in a separate tab.",
     network: "Cannot connect. Check your connection and try again.",
     apiUnavailable:
       "The workspace API is not reachable. Run the API (dotnet run --project Back/Papyrus.Api.csproj) and use http://127.0.0.1:5173/.",
@@ -300,6 +302,8 @@ export const messages = {
     error: "مشکلی پیش آمد. دوباره تلاش کنید.",
     previewBlocked:
       "برای پیش‌نمایش PDF در زبانهٔ جدید، پنجره‌های بازشو را برای این سایت مجاز کنید.",
+    editorPopupBlocked:
+      "پنجره‌های بازشو مسدود شده‌اند و ویرایشگر همین‌جا باز شد. برای باز شدن سند در زبانهٔ جدا، پنجره‌های بازشو را مجاز کنید.",
     network: "ارتباط برقرار نشد. اتصال اینترنت را بررسی کنید.",
     apiUnavailable:
       "API workspace در دسترس نیست. API را اجرا کنید (dotnet run --project Back/Papyrus.Api.csproj) و از http://127.0.0.1:5173/ استفاده کنید.",
